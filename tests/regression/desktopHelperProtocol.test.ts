@@ -3,7 +3,7 @@
  * (tests/fixtures/desktop/fakeDesktopHelper.mjs)로 시험한다 — READY·FAIL·ERR, 버전, 시간 상한, 다시 띄우기 상한(세는 것과 세지 않는 것),
  * 줄 상한, 늦은 번호, 로그에 인자 없음, STOP·RELEASE 순서, 사람 입력·단축키 알림, 서버와 함께 끝남. 실제 도우미는 띄우지 않는다 (S6-15).
  */
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -536,6 +536,37 @@ describe('desktopHelperProtocol — 가짜 도우미', () => {
     expect(stop).toMatchObject({ ok: false, acked: false, exited: false, detail: STOP_UNCONFIRMED_EXIT });
     expect(Date.now() - t0).toBeLessThan(1500);
     expect(pidAlive(pid)).toBe(true);
+  });
+
+  it("끝난 도우미의 'exit' 알림만 늦으면 OS에 물어 끝남을 확인한다 — 다음 도우미를 띄우고, 늦게 온 알림은 다시 세지 않는다 (S10-40)", async () => {
+    // 지키는 것: 이미 끝난 도우미를 '끝났는지 확인하지 못했습니다'라고 하는 것 (메인 에이전트가 일시정지되고 화면 조작이 막힌다).
+    // Windows는 바쁠 때 드물게 끝난 프로세스의 알림을 몇 초 늦게 준다 — 그 사이에도 OS는 그 PID가 끝났다고 답한다
+    const f = fake();
+    const held: (() => void)[] = [];
+    const late = (proc: ChildProcessWithoutNullStreams): void => {
+      const emit = proc.emit.bind(proc) as (event: string, ...args: unknown[]) => boolean;
+      proc.emit = ((event: string, ...args: unknown[]) => (event === 'exit' ? (held.push(() => emit(event, ...args)), true) : emit(event, ...args))) as typeof proc.emit;
+      proc.kill('SIGKILL');
+    };
+    const c = client(f, { kill: late });
+    const ev = events(c);
+    const { lease } = await armAndCapture(c);
+    lease.end();
+    const pid = c.pid!;
+    const stop = await c.stop('긴급 정지');
+    expect(stop).toMatchObject({ ok: true, acked: true, exited: true });
+    expect(stop.durationMs).toBeLessThan(STOP_CONFIRM_MS);
+    expect(pidAlive(pid)).toBe(false);
+    expect(c.hasProcess()).toBe(false);
+    expect(await c.request({ verb: 'SCREENS' })).toMatchObject({ ok: true });
+    expect(f.launches()).toBe(2);
+    // 늦은 알림이 이제 온다 — 새 도우미는 그대로이고 끝남 알림은 한 번뿐이다
+    const second = c.pid;
+    await waitFor(() => held.length > 0, "늦은 'exit' 알림");
+    for (const fire of held.splice(0)) fire();
+    expect(c.pid).toBe(second);
+    expect(ev.filter((e) => e.type === 'exit')).toEqual([{ type: 'exit', expected: true, counted: false, detail: '긴급 정지' }]);
+    expect(c.problem()).toBeNull();
   });
 
   it('도는 정지 위에 또 부른 stop은 같은 결과를 받는다 — "떠 있는 도우미가 없다·ok"라고 하지 않는다 (S6-21 A3b)', async () => {

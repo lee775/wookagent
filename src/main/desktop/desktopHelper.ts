@@ -76,6 +76,11 @@ export const DESKTOP_TIMEOUTS: Readonly<DesktopTimeouts> = Object.freeze({
   STOP_CONFIRM: 2800,
 });
 
+/**
+ * 끝내기를 보낸 뒤 Node의 'exit' 알림을 이만큼 기다려도 오지 않으면 OS에 그 도우미가 끝났는지 묻는다 (리드 결정 S10-40). 알림은 보통 수 ms 안에 온다 —
+ * Windows는 바쁠 때 드물게(7천 번에 두 번, 1.6초·6.7초) 이미 끝난 프로세스의 알림을 늦게 준다
+ */
+const EXIT_NOTICE_MS = 300;
 /** 시작 실패·뜻밖의 종료가 이만큼이면 다시 시작할 때까지 띄우지 않는다 */
 export const MAX_HELPER_FAILURES = 3;
 /** 화면 세션 없음(FAIL NO_DESKTOP)을 기억하는 시간 — 그동안 띄우지 않는다 */
@@ -848,8 +853,12 @@ class DesktopHelper implements DesktopHelperClient {
         if (wrote && inst.info && !inst.stopAcked) await raceTimeout(Promise.race([ack, inst.exitP]), this.t.STOP_ACK, undefined);
         inst.stopAck = null;
         if (!inst.exited) this.killQuietly(inst);
-        const left = Math.max(0, this.t.STOP_CONFIRM - (performance.now() - t0));
-        await raceTimeout(inst.exitP.then(() => true), left, false);
+        const left = (): number => Math.max(0, this.t.STOP_CONFIRM - (performance.now() - t0));
+        const notice = inst.exitP.then(() => true);
+        if (!(await raceTimeout(notice, Math.min(left(), EXIT_NOTICE_MS), false)) && !this.endedByOs(inst)) {
+          await raceTimeout(notice, left(), false);
+          this.endedByOs(inst);
+        }
       }
       const exited = inst.exited;
       const acked = inst.stopAcked;
@@ -932,6 +941,24 @@ class DesktopHelper implements DesktopHelperClient {
   private setProblem(p: DesktopHelperProblem): void {
     this.lastProblem = p;
     this.emit({ type: 'problem', problem: p });
+  }
+
+  /**
+   * 'exit' 알림이 아직 오지 않은 도우미가 OS에서는 끝났는지 (리드 결정 S10-40). 끝났으면 알림이 온 것처럼 마무리한다 — 늦게 온 알림은 onExit가 버린다.
+   * 알림을 받기 전에는 Node가 그 프로세스를 쥐고 있어(Windows 핸들·POSIX 거두기 전) 그 번호는 다른 프로세스의 것이 아니다
+   */
+  private endedByOs(inst: Instance): boolean {
+    if (inst.exited) return true;
+    if (inst.pid === null) return false;
+    try {
+      process.kill(inst.pid, 0);
+      return false;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') return false;
+    }
+    this.o.log('info', '화면 도우미의 끝남 알림이 늦어 OS에 물어 끝난 것을 확인했습니다');
+    this.onExit(inst, null, null);
+    return true;
   }
 
   private killQuietly(inst: Instance): void {
