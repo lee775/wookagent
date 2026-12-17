@@ -10,7 +10,7 @@ import { createGitService } from '../git/gitService';
 import { createProcessRunner } from '../process/processRunner';
 import { createCpuLoad } from '../process/cpuLoad';
 import type { JobHelper } from '../process/jobHelper';
-import { createClaudeAdapter, createCodexAdapter } from '../agents';
+import { createAntigravityAdapter, createClaudeAdapter, createCodexAdapter } from '../agents';
 import { createMockAdapter } from '../agents/mockAdapter';
 import { findClaudePlugins } from '../agents/claudePlugins';
 import { HOST_EXEC_AI_KEYS } from '../agents/common';
@@ -213,6 +213,13 @@ export async function buildOrchestratorDeps(o: BuildDepsOptions): Promise<Orches
   if (claudePlugins.length > 0) o.logger?.('info', `Claude 플러그인 ${claudePlugins.length}개를 Claude 세션에 싣습니다: ${claudePlugins.map((d) => basename(d)).join(', ')}`);
   const claude = createClaudeAdapter({ pathOverride: () => settings().cli.claudePath, statusEnv: statusEnv('claude'), pluginDirs: () => claudePlugins });
   const codex = createCodexAdapter({ pathOverride: () => settings().cli.codexPath, statusEnv: statusEnv('codex') });
+  // Antigravity CLI(agy) — 앱의 Node로 다리 스크립트를 띄워 ACP로 돌린다 (리드 결정 S10-39). 구독(구글 로그인)으로만 쓴다
+  const antigravity = createAntigravityAdapter({
+    pathOverride: () => settings().cli.antigravityPath ?? null,
+    nodeExecPath: o.nodeExecPath,
+    nodeExecEnv: o.nodeExecEnv,
+    bridgePath: join(o.appRoot, 'resources', 'agy-bridge', 'agy-acp-bridge.mjs'),
+  });
   const mock = createMockAdapter({
     nodeExecPath: o.nodeExecPath,
     nodeExecEnv: o.nodeExecEnv,
@@ -248,7 +255,7 @@ export async function buildOrchestratorDeps(o: BuildDepsOptions): Promise<Orches
     clock: o.clock ?? systemClock,
     git: createGitService(),
     runner,
-    adapters: { claude, codex, mock },
+    adapters: { claude, codex, antigravity, mock },
     createToolServer: (opts) => createAppToolServer(opts),
     // Linux는 데스크톱·서버 모두 데이터 폴더의 파일 저장소 — 키링을 쓰지 않는다 (리드 결정 S10-6.1)
     secrets: createSecretStore({ service: 'wookagent', forceMemory: o.memorySecrets, ...(process.platform === 'linux' ? { file: fileSecretBackend({ dir: secretsDirOf(o.dataDir) }) } : {}) }),

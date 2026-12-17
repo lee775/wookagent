@@ -104,7 +104,7 @@ async function startApp(dataDir: string, secrets: Map<string, string>, o: { stat
     runCommand: cli,
   });
   const byToken = new Map<string, TokenIdentity>();
-  const fake = (kind: 'claude' | 'codex' | 'mock', detect: () => Promise<CliStatus>): AgentAdapter => ({
+  const fake = (kind: AgentAdapter['kind'], detect: () => Promise<CliStatus>): AgentAdapter => ({
     kind,
     detect,
     async prepare(launch: TurnLaunch): Promise<PreparedRun> {
@@ -142,6 +142,7 @@ async function startApp(dataDir: string, secrets: Map<string, string>, o: { stat
     adapters: {
       claude: fake('claude', () => realClaude.detect()),
       codex: fake('codex', async () => ({ installed: true, path: 'fake', version: '0.50.0', loggedIn: true, problem: null, detail: '가짜' })),
+      antigravity: fake('antigravity', async () => ({ installed: false, path: null, version: null, loggedIn: null, problem: null, detail: '없음' })),
       mock: fake('mock', async () => ({ installed: true, path: 'fake', version: '9.9.9', loggedIn: true, problem: null, detail: '가짜' })),
     },
     createToolServer: () => ({
@@ -214,7 +215,7 @@ describe('API 키 방식은 상태 확인에도 키를 쓰고, 재로그인 필�
       // 구독 방식이면 키가 있어도 넣지 않는다
       expect([claudeEnv!(), codexEnv!()]).toEqual([{}, {}]);
       const s = normalizeSettings(null);
-      deps.store.kv.set('settings', { ...s, account: { ...s.account, authMode: { claude: 'api_key', codex: 'api_key' } } } satisfies Settings);
+      deps.store.kv.set('settings', { ...s, account: { ...s.account, authMode: { claude: 'api_key', codex: 'api_key', antigravity: 'subscription' } } } satisfies Settings);
       expect(claudeEnv!()).toEqual({ ANTHROPIC_API_KEY: KEY });
       expect(codexEnv!()).toEqual({ OPENAI_API_KEY: 'sk-proj-regression-codex-key-000000000000' });
       // 키를 지우면 다시 없음

@@ -20,7 +20,7 @@
  * - M-MAIN의 AI(member.ai)와 운영 설정의 메인 AI(general.mainAgent)는 자리 보유자를 따라 이 서비스가 함께 쓴다 — 다른 곳은 바꾸지 않는다
  */
 import type { Actor, AiConfig, AiKind, SessionKind, Turn, TurnEndReason } from '@shared/domain';
-import { AI_KINDS, MAIN_AGENT_ID, OPERATOR } from '@shared/domain';
+import { MAIN_AGENT_ID, MAIN_AI_KINDS, OPERATOR } from '@shared/domain';
 import { TURN_END_LABEL } from '@shared/labels';
 import type { HandoverSection, SeatHandoverView, SeatHistoryEntry, SeatHolderView, SeatView } from '@shared/views';
 import { BackendError, type SeatOperatorStatus, type ServerConfigChange } from '../backend/types';
@@ -101,7 +101,7 @@ export function holderSpecAllowed(holders: readonly string[], spec: string): boo
   return parseHolderSpec(s)?.kind === 'external' && holders.some((h) => h.trim() === 'external:*');
 }
 
-const AI_LABEL: Readonly<Record<AiKind, string>> = { claude: 'Claude CLI', codex: 'Codex CLI' };
+const AI_LABEL: Readonly<Record<AiKind, string>> = { claude: 'Claude CLI', codex: 'Codex CLI', antigravity: 'Antigravity CLI' };
 
 /** 사람이 읽는 보유자 이름 ('Claude CLI', 외부 에이전트는 등록한 이름) */
 export function holderLabel(h: SeatHolder | null): string {
@@ -1165,7 +1165,10 @@ export class SeatService {
       const agentId = h.agentId.trim();
       return { kind: 'external', agentId, label: this.core.externalAgents.get(agentId)?.label ?? agentId };
     }
-    if (!AI_KINDS.includes(h.ai.kind)) throw new BackendError('invalid', `AI 종류는 ${AI_KINDS.join('·')} 중 하나여야 합니다`);
+    // 메인 자리에는 claude·codex만 — Antigravity CLI는 앱 도구의 시간 제한을 정할 수 없어(오래 걸리는 host_exec 등) 팀원으로만 쓴다 (S10-39)
+    if (!(MAIN_AI_KINDS as readonly string[]).includes(h.ai.kind)) {
+      throw new BackendError('invalid', `메인 자리의 AI 종류는 ${MAIN_AI_KINDS.join('·')} 중 하나여야 합니다${h.ai.kind === 'antigravity' ? ' — Antigravity CLI는 팀원으로만 쓸 수 있습니다' : ''}`);
+    }
     return { kind: 'launched', ai: { kind: h.ai.kind, model: h.ai.model?.trim() || null, effortTier: h.ai.effortTier, effortOverride: h.ai.effortOverride || null } };
   }
 

@@ -7,6 +7,7 @@ import {
   cliLauncherEnv,
   codexNativeFromPackageRoot,
   detectCli,
+  parseAgyUsage,
   parseClaudeAuthStatus,
   parseCliVersion,
   parseCodexLoginStatus,
@@ -90,6 +91,51 @@ describe('로그인 상태 해석', () => {
     expect(parseCodexLoginStatus(res({ stdout: 'Logged in using an API key - sk-proj-***ABCD' }))).toEqual({ loggedIn: true, detail: 'API 키' });
     expect(parseCodexLoginStatus(res({ code: 1, stdout: 'Not logged in' }))).toEqual({ loggedIn: false, detail: '' });
     expect(parseCodexLoginStatus(res({ stdout: '' })).loggedIn).toBeNull();
+  });
+
+  it('agy usage — 한도 줄이 있으면 로그인, 로그인을 묻는 글이면 아님, 그 밖은 모름', () => {
+    expect(parseAgyUsage(res({ stdout: 'Gemini Models\tWeekly Limit Remaining\t65%\t2026-12-08T00:00:00Z\n' }))).toEqual({ loggedIn: true, detail: '구글 계정' });
+    expect(parseAgyUsage(res({ code: 1, stderr: 'Error: not logged in. Run agy login\n' }))).toEqual({ loggedIn: false, detail: '' });
+    expect(parseAgyUsage(res({ code: 1, stdout: 'Please sign in to continue' })).loggedIn).toBe(false);
+    // 한도 줄이 있어도 종료 코드가 0이 아니면 단정하지 않는다
+    expect(parseAgyUsage(res({ code: 2, stdout: 'Weekly Limit Remaining 10%' })).loggedIn).toBeNull();
+    expect(parseAgyUsage(res({ code: null, error: 'ENOENT' }))).toEqual({ loggedIn: null, detail: 'ENOENT' });
+    expect(parseAgyUsage(res({ timedOut: true })).loggedIn).toBeNull();
+    expect(parseAgyUsage(res({ stdout: 'unexpected' }))).toEqual({ loggedIn: null, detail: 'unexpected' });
+  });
+});
+
+describe('Antigravity CLI(agy) 버전·상태', () => {
+  it.each([
+    ['1.5.23\n', '1.5.23'],
+    ['agy 1.5.23', '1.5.23'],
+    ['agy version 1.6.0-beta.1', '1.6.0-beta.1'],
+    ['', null],
+  ] as const)('agy --version %j → %s', (out, v) => {
+    expect(parseCliVersion('antigravity', out)).toBe(v);
+  });
+
+  it('가장 낮은 버전은 확인한 1.5.23 — 새 버전은 받는다', () => {
+    expect(VERIFIED_VERSIONS.antigravity.min).toBe('1.5.23');
+    expect(VERIFIED_VERSIONS.antigravity.test('1.5.23')).toBe(true);
+    expect(VERIFIED_VERSIONS.antigravity.test('1.7.0')).toBe(true);
+    expect(VERIFIED_VERSIONS.antigravity.test('1.5.22')).toBe(false);
+    expect(VERIFIED_VERSIONS.antigravity.newer('1.5.23')).toBe(false);
+    expect(VERIFIED_VERSIONS.antigravity.newer('1.6.0')).toBe(true);
+  });
+
+  it('detectCli: --version과 usage로 설치·로그인을 본다', async () => {
+    const cli: ResolvedCli = { kind: 'antigravity', path: 'C:\\x\\agy.exe', source: 'known_location', npmPackageRoot: null, note: '' };
+    const calls: string[][] = [];
+    const st = await detectCli('antigravity', {
+      resolved: { ok: true, cli },
+      run: async (_f, args) => {
+        calls.push([...args]);
+        return args[0] === '--version' ? res({ stdout: '1.5.23\n' }) : res({ stdout: 'Gemini Models\tWeekly Limit Remaining\t65%\t2026-12-08T00:00:00Z\n' });
+      },
+    });
+    expect([st.installed, st.version, st.loggedIn, st.problem]).toEqual([true, '1.5.23', true, null]);
+    expect(calls).toEqual([['--version'], ['usage']]);
   });
 });
 
@@ -214,6 +260,21 @@ describe.runIf(process.platform === 'win32')('resolveCli — Windows 설치 배�
     expect(r.cli.path.toLowerCase().endsWith('.exe')).toBe(true);
     expect(r.cli.npmPackageRoot).toBe(pkg);
     expect(r.cli.source).toBe('path');
+  });
+
+  it('agy: PATH에 없으면 기본 설치 위치(%LOCALAPPDATA%\\agy\\bin\\agy.exe), PATH의 shim은 쓰지 않는다', async () => {
+    const home = path.join(root, 'agy-home');
+    const localAppData = path.join(home, 'AppData', 'Local');
+    const exe = path.join(localAppData, 'agy', 'bin', 'agy.exe');
+    await touch(exe, 'MZ');
+    const r = await resolveCli('antigravity', { platform: 'win32', env: { ...envFor([path.join(root, 'nothing')], home), LOCALAPPDATA: localAppData } });
+    expect(r).toEqual({ ok: true, cli: { kind: 'antigravity', path: exe, source: 'known_location', npmPackageRoot: null, note: '기본 설치 위치에서 찾음' } });
+
+    const shimDir = path.join(root, 'agy-shim');
+    await touch(path.join(shimDir, 'agy.cmd'), '@echo off\r\n');
+    const shimOnly = await resolveCli('antigravity', { platform: 'win32', env: envFor([shimDir], path.join(root, 'agy-empty-home')) });
+    expect(shimOnly.ok).toBe(false);
+    if (!shimOnly.ok) expect(shimOnly.reason).toMatch(/agy\.cmd는 agy 실행 파일이 아닙니다/);
   });
 
   it('npm 패키지에 이 OS용 실행 파일이 없으면 사유와 함께 실패', async () => {

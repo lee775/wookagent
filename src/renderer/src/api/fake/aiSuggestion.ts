@@ -10,7 +10,7 @@ export function fakeSuggestionOptions(member: MemberView, team: Settings['team']
   return {
     models: AI_KINDS.flatMap(kind => (team.modelCatalog?.[kind] ?? []).map(row => ({ ...row, kind }))),
     effortTiers: EFFORT_TIERS.map(tier => ({ tier, label: EFFORT_TIER_LABEL[tier],
-      values: { claude: team.effortMapping.claude[tier], codex: team.effortMapping.codex[tier] } })),
+      values: { claude: team.effortMapping.claude[tier], codex: team.effortMapping.codex[tier], antigravity: team.effortMapping.antigravity[tier] } })),
     fixed: Boolean(member.aiDecision && !member.aiDecision.byOwner && (ai.model || !team.modelCatalog?.[ai.kind]?.length)),
   };
 }

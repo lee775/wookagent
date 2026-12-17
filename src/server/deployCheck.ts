@@ -14,7 +14,8 @@
  */
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
-import type { AiKind } from '@shared/domain';
+// 배치 점검은 서버에 꼭 있어야 하는 CLI(메인 자리에 앉는 claude·codex)만 본다 — Antigravity CLI는 팀원용이라 없어도 서버가 돈다 (S10-39)
+import type { MainAiKind as AiKind } from '@shared/domain';
 import type { ApiKeyState } from '../main/backend/types';
 import { buildChildEnv } from '../main/agents/common';
 import { cliLauncherEnv, parseClaudeAuthStatus, parseCodexLoginStatus, resolveCli, runCommand, type RunCommand } from '../main/agents/resolveCli';

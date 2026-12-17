@@ -56,6 +56,8 @@ const USAGE_LIMIT: RegExp[] = [
   /usage_cap_reached/i,
   /\brate_limit_error\b/i,
   /org(?:'|’)?s monthly (?:spend|usage) limit/i,
+  // 구글 API의 한도 상태 이름 — Antigravity CLI(agy)가 한도에 걸렸을 때 (agy의 실제 한도 문구는 아직 보지 못했다, S10-39)
+  /\bresource[_ ]exhausted\b/i,
 ];
 
 const AUTH: RegExp[] = [

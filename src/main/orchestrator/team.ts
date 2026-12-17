@@ -821,9 +821,12 @@ export class TeamService {
     return model ?? this.defaultModel(kind);
   }
 
-  /** 모델을 정하지 않았을 때 쓰는 모델: Codex = 운영 설정 모델 목록 첫 항목(없으면 null), Claude = null(CLI 기본) */
+  /**
+   * 모델을 정하지 않았을 때 쓰는 모델: Codex·Antigravity = 운영 설정 모델 목록 첫 항목(없으면 null), Claude = null(CLI 기본).
+   * agy는 모델을 안 주면 서버 PC 사용자의 agy 설정을 따르므로 목록 첫 항목(agy 기본 gemini-4-neon)으로 고정한다 (S10-39)
+   */
   defaultModel(kind: AiKind): string | null {
-    return kind === 'codex' ? (this.ctx.settings().team.modelCatalog?.codex?.[0]?.id ?? null) : null;
+    return kind === 'claude' ? null : (this.ctx.settings().team.modelCatalog?.[kind]?.[0]?.id ?? null);
   }
 
   /**

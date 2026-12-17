@@ -134,12 +134,14 @@ export function defaultSettings(): Settings {
     account: {
       googleClientId: '',
       googleClientSecretSet: false,
-      authMode: { claude: 'subscription', codex: 'subscription' },
+      // Antigravity CLI는 구독(구글 로그인)으로만 쓴다 (S10-39)
+      authMode: { claude: 'subscription', codex: 'subscription', antigravity: 'subscription' },
     },
     team: {
       effortMapping: {
         claude: { high: 'high', normal: 'medium', low: 'low' },
         codex: { high: 'high', normal: 'medium', low: 'low' },
+        antigravity: { high: 'high', normal: 'medium', low: 'low' },
       },
       // 모델마다의 장점을 적은 기본 목록 (aiGuide.ts — 대표 지시 2026-11-18)
       modelCatalog: structuredClone(DEFAULT_MODEL_CATALOG),
@@ -169,7 +171,7 @@ export function defaultSettings(): Settings {
     skills: { overrides: {} },
     logs: { retentionDays: 90 },
     developer: { mainAgentMock: false, mockSpeed: 1 },
-    cli: { claudePath: null, codexPath: null },
+    cli: { claudePath: null, codexPath: null, antigravityPath: null },
   };
 }
 

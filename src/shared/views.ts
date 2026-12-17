@@ -641,6 +641,8 @@ export interface PrereqStatus {
   git: { ok: boolean; version: string | null };
   claude: { ok: boolean; version: string | null; loggedIn: boolean | null; detail: string };
   codex: { ok: boolean; version: string | null; loggedIn: boolean | null; detail: string };
+  /** Antigravity CLI(agy) — 고를 수 있는 셋째 AI라 없어도 준비가 끝난 것으로 본다 (S10-39) */
+  antigravity?: { ok: boolean; version: string | null; loggedIn: boolean | null; detail: string };
   google: { configured: boolean };
   jobRunner: { ok: boolean; detail: string };
   /** 화면 조작 (SERVER_DESIGN 8.3·10.6, 리드 결정 S6-11) — 마지막으로 안 상태. system.prereqs는 도우미를 띄우지 않는다 */

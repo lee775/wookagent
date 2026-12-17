@@ -37,8 +37,18 @@ export type OperatorRef = typeof OPERATOR;
 export type Actor = MemberId | OwnerRef | OperatorRef | 'system';
 
 // ───────────────────────── AI 설정 ─────────────────────────
-export type AiKind = 'claude' | 'codex';
-export const AI_KINDS: readonly AiKind[] = ['claude', 'codex'];
+/** 서버가 띄우는 AI CLI 종류. antigravity = Google Antigravity CLI(agy), ACP 다리로 띄운다 (리드 결정 S10-39) */
+export type AiKind = 'claude' | 'codex' | 'antigravity';
+export const AI_KINDS: readonly AiKind[] = ['claude', 'codex', 'antigravity'];
+/**
+ * 메인 에이전트 자리에 앉힐 수 있는 AI 종류 (S10-39): 메인 턴은 host_exec(최대 30분)를 기다려야 하는데 agy는 ACP로 앱 도구 대기 시간을 정할 수 없다.
+ * agy는 팀원으로만 쓴다
+ */
+export type MainAiKind = 'claude' | 'codex';
+export const MAIN_AI_KINDS: readonly MainAiKind[] = ['claude', 'codex'];
+/** API 키 방식을 받는 AI 종류 — agy는 구독(구글 로그인)으로만 쓴다 (S10-39) */
+export type ApiKeyAiKind = 'claude' | 'codex';
+export const API_KEY_AI_KINDS: readonly ApiKeyAiKind[] = ['claude', 'codex'];
 /**
  * 턴을 실행한 쪽 (SERVER_DESIGN 4.1 RunnerKind, 리드 결정 S7-2) — 서버가 띄우는 CLI의 AI 종류, 또는 스스로 도는 외부 에이전트. 세션·턴 기록의 aiKind만
  * 이것으로 넓힌다 — 설정(effortMapping·authMode·modelCatalog 등)의 AiKind는 넓히지 않는다
@@ -80,12 +90,15 @@ export interface ModelOption {
 export const EFFORT_LEVELS: Record<AiKind, readonly string[]> = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['low', 'medium', 'high', 'xhigh', 'max'],
+  // agy 1.5.23 ACP thought_level 값 (Gemini 4 Carbon은 xhigh를 받지 않는다 — 그 모델에 xhigh를 주면 턴 시작에서 실패한다)
+  antigravity: ['low', 'medium', 'high', 'xhigh'],
 };
 
 /** 예전 목록에만 있던 노력치 → 지금 목록의 가장 가까운 값. 저장된 설정·팀원·세션 값을 읽을 때만 바꾼다 (새 입력은 거부) */
 export const LEGACY_EFFORT_ALIASES: Record<AiKind, Readonly<Record<string, string>>> = {
   claude: {},
   codex: { none: 'low', minimal: 'low' },
+  antigravity: {},
 };
 
 // ───────────────────────── 역할 (4.2) ─────────────────────────
@@ -1013,6 +1026,7 @@ export interface SkillEntry {
 export interface EffortMapping {
   claude: Record<EffortTier, string>;
   codex: Record<EffortTier, string>;
+  antigravity: Record<EffortTier, string>;
 }
 
 export interface Settings {
@@ -1058,5 +1072,6 @@ export interface Settings {
     mainAgentMock: boolean;
     mockSpeed: number;
   };
-  cli: { claudePath: string | null; codexPath: string | null };
+  /** 실행 파일 경로 (비우면 PATH·기본 설치 위치). antigravityPath는 agy (S10-39) */
+  cli: { claudePath: string | null; codexPath: string | null; antigravityPath?: string | null };
 }

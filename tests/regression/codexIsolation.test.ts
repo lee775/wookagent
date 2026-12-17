@@ -146,7 +146,8 @@ describe('Codex 팀원 실행은 대표 개인 설정과 떨어져 있고, 정�
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const data = r.data as { defaultModels: Record<string, string | null>; members: { memberId: string; ai: { model: string | null }; model: string | null; effort: string }[] };
-    expect(data.defaultModels).toEqual({ claude: null, codex: 'gpt-6-sol' });
+    // agy도 모델을 안 정하면 목록 첫 항목(agy 기본)으로 고정한다 — 서버 PC 사용자의 agy 설정을 따르지 않게 (S10-39)
+    expect(data.defaultModels).toEqual({ claude: null, codex: 'gpt-6-sol', antigravity: 'gemini-4-neon' });
     expect(data.members.find((m) => m.memberId === dev!.id)).toMatchObject({ ai: { model: null }, model: 'gpt-6-sol', effort: 'medium' });
     expect(data.members.find((m) => m.memberId === qa!.id)).toMatchObject({ ai: { model: null }, model: null });
     const views = e.core.views.snapshot().members;

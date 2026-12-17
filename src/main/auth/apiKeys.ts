@@ -5,14 +5,19 @@
  * - statusEnv는 동기 함수라 키를 메모리 사본(ApiKeyCache)에 둔다. 시작 때 registerStoredSecrets가 OS 보안 저장소에서 채우고, settings.setApiKey가 바꾸거나
  *   지운다. 키 값은 활동 기록·알림·모델이 보는 글에 넣지 않는다 (가리개에는 이미 등록돼 있다)
  */
-import type { AiKind } from '@shared/domain';
+import type { AiKind, ApiKeyAiKind } from '@shared/domain';
 import { SECRET_KEYS, type SecretStore } from './types';
 
-/** 턴과 상태 확인이 키를 넣는 환경 변수 (turns.ts의 턴 환경과 같아야 한다) */
-export const API_KEY_ENV: Readonly<Record<AiKind, string>> = { claude: 'ANTHROPIC_API_KEY', codex: 'OPENAI_API_KEY' };
+/** 턴과 상태 확인이 키를 넣는 환경 변수 (turns.ts의 턴 환경과 같아야 한다). Antigravity CLI는 API 키 방식이 없다 (S10-39) */
+export const API_KEY_ENV: Readonly<Record<ApiKeyAiKind, string>> = { claude: 'ANTHROPIC_API_KEY', codex: 'OPENAI_API_KEY' };
 
 /** OS 보안 저장소의 키 이름 */
-export const API_KEY_SECRET: Readonly<Record<AiKind, string>> = { claude: SECRET_KEYS.apiKeyClaude, codex: SECRET_KEYS.apiKeyCodex };
+export const API_KEY_SECRET: Readonly<Record<ApiKeyAiKind, string>> = { claude: SECRET_KEYS.apiKeyClaude, codex: SECRET_KEYS.apiKeyCodex };
+
+/** API 키 방식을 받는 AI 종류인가 */
+export function isApiKeyKind(kind: AiKind): kind is ApiKeyAiKind {
+  return kind === 'claude' || kind === 'codex';
+}
 
 export type AuthMode = 'subscription' | 'api_key';
 
@@ -37,7 +42,7 @@ export function createApiKeyCache(): ApiKeyCache {
 
 /** 상태 확인에 더할 환경: API 키 방식이고 키가 있으면 턴과 같은 변수, 아니면 없음 */
 export function apiKeyStatusEnv(kind: AiKind, mode: AuthMode, key: string | null): Record<string, string> {
-  return mode === 'api_key' && key ? { [API_KEY_ENV[kind]]: key } : {};
+  return mode === 'api_key' && key && isApiKeyKind(kind) ? { [API_KEY_ENV[kind]]: key } : {};
 }
 
 /**
@@ -46,7 +51,7 @@ export function apiKeyStatusEnv(kind: AiKind, mode: AuthMode, key: string | null
  * system.recheckAi가 함께 쓴다
  */
 export async function loginStateForAuth(kind: AiKind, loggedIn: boolean | null, mode: AuthMode, secrets: SecretStore): Promise<boolean | null> {
-  if (loggedIn !== false || mode !== 'api_key') return loggedIn;
+  if (loggedIn !== false || mode !== 'api_key' || !isApiKeyKind(kind)) return loggedIn;
   let key: string | null = null;
   try {
     key = await secrets.get(API_KEY_SECRET[kind]);

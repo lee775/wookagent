@@ -3,9 +3,9 @@
  * 욱채 모의 에이전트 — 기획서 16장(MOCK-01~07), ARCHITECTURE 14장.
  *
  * 실제 CLI처럼 턴 1번만 실행하고 끝난다.
- *   node mock-agent.mjs --format claude|codex (--session-id <id> | --resume <id>)  < 메시지(표준 입력)
+ *   node mock-agent.mjs --format claude|codex|antigravity (--session-id <id> | --resume <id>)  < 메시지(표준 입력)
  *
- * 출력: Claude Code `-p --output-format stream-json --verbose` 또는 Codex `exec --json`과 같은 모양의 JSON 줄.
+ * 출력: Claude Code `-p --output-format stream-json --verbose`, Codex `exec --json`, 또는 Antigravity CLI ACP 다리(resources/agy-bridge)와 같은 모양의 JSON 줄.
  *       앱의 실제 파서(src/main/agents/parsers)가 그대로 해석한다 (MOCK-06). 모양은 __fixtures__의 실제 출력을 따른다.
  * 앱 도구: MCP Streamable HTTP를 직접 호출한다 (initialize → notifications/initialized → tools/list → tools/call).
  * 환경 변수: WOOK_MCP_URL, WOOK_MCP_TOKEN, (선택) WOOK_MCP_SERVER(기본 wook),
@@ -827,6 +827,94 @@ class CodexOut {
   }
 }
 
+// ───────────────────────── 이벤트 형식: Antigravity CLI ACP 다리 ─────────────────────────
+
+/**
+ * resources/agy-bridge/agy-acp-bridge.mjs가 내는 줄과 같은 모양 (agy 1.5.23 실제 출력 기준, __fixtures__/antigravity-*.jsonl):
+ * agy의 session/update 알림 원문 + 다리의 bridge.session·bridge.result·bridge.error 줄. 앱 도구 이름은 mcp_<서버>_<도구>
+ */
+class AgyOut {
+  constructor({ sessionId, server, resumed, stdinChars }) {
+    this.format = 'antigravity';
+    this.sid = sessionId;
+    this.server = server;
+    this.resumed = resumed;
+    this.lastText = '';
+    this.lastWasMessage = false;
+    this.inChars = stdinChars;
+    this.outChars = 0;
+  }
+  update(update) {
+    emit({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: this.sid, update } });
+  }
+  callId() {
+    return `call_${BigInt(`0x${hex(15)}`).toString()}`;
+  }
+  start() {
+    emit({ type: 'bridge.session', sessionId: this.sid, resumed: this.resumed });
+  }
+  /** agy는 메시지 조각을 잇달아 보낸다 — 도구 호출 없이 이어지는 말은 한 메시지가 되므로 빈 줄로 나눈다 */
+  say(text) {
+    this.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: this.lastWasMessage ? `\n\n${text}` : text } });
+    this.lastWasMessage = true;
+    this.lastText = text;
+    this.outChars += text.length;
+  }
+  tool(name, kind, title, rawInput, extra = {}) {
+    const id = this.callId();
+    this.lastWasMessage = false;
+    const base = { toolCallId: id, name, args: rawInput, kind, title, rawInput, ...extra };
+    this.update({ sessionUpdate: 'tool_call', ...base, status: 'in_progress' });
+    return base;
+  }
+  async mcp(tool, args, call) {
+    const base = this.tool(`mcp_${this.server}_${tool}`, 'other', `Run mcp_${this.server}_${tool}`, args);
+    const r = await call();
+    const text = r.transport ? r.message : (r.text ?? '');
+    this.update({ sessionUpdate: 'tool_call_update', ...base, status: r.ok ? 'completed' : 'failed', rawOutput: text, content: [{ type: 'content', content: { type: 'text', text } }] });
+    this.outChars += JSON.stringify(args).length;
+    this.inChars += text.length;
+    return r;
+  }
+  writeFile(abs, content) {
+    const base = this.tool('write_file', 'edit', `File ${path.basename(abs)}`, { Content: content, Path: abs }, { locations: [{ path: abs }] });
+    let ok = true;
+    let message = '';
+    try {
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, content, 'utf8');
+    } catch (e) {
+      ok = false;
+      message = e.message;
+    }
+    this.update({ sessionUpdate: 'tool_call_update', ...base, status: ok ? 'completed' : 'failed', content: [{ type: 'diff', path: abs, newText: content }] });
+    if (!ok) return { ok: false, message };
+    this.outChars += content.length;
+    return { ok: true };
+  }
+  failedCommand(command, output, exitCode) {
+    const base = this.tool('run_command', 'execute', command, { CommandLine: command, WaitMsBeforeAsync: 5000 });
+    this.update({ sessionUpdate: 'tool_call_update', ...base, status: 'completed', rawOutput: { output: `Created At: ${nowIso()}\nCommand output:\n${output}\n`, exit_code: exitCode } });
+  }
+  /** 바이패스가 적용되지 않았을 때: agy가 권한을 물으면 다리가 허용으로 답하고 알린다 (agy는 바이패스 적용 여부를 따로 알리지 않는다) */
+  permissionAsked(tool) {
+    emit({ type: 'bridge.permission', tool, option: 'allow' });
+  }
+  error(message, phase = 'prompt') {
+    emit({ type: 'bridge.error', phase, message, sessionId: this.sid });
+  }
+  end({ isError = false, text = this.lastText } = {}) {
+    if (isError) {
+      this.error(text);
+      return;
+    }
+    if (text && text !== this.lastText) this.say(text);
+    const input = 1500 + Math.ceil(this.inChars / 3);
+    const output = 10 + Math.ceil(this.outChars / 3);
+    emit({ type: 'bridge.result', stopReason: 'end_turn', usage: { inputTokens: input, outputTokens: output, cachedReadTokens: 0, cachedWriteTokens: 0, thoughtTokens: 0, totalTokens: input + output } });
+  }
+}
+
 // ───────────────────────── 턴 메시지 ─────────────────────────
 
 /**
@@ -1268,6 +1356,12 @@ class Agent {
       this.out.start({ permissionMode: 'default', toolNames: this.mcp.toolNames });
       this.out.deniedWrite(path.join(this.cwd, 'wook-mock', 'permission-check.md'), '실행 권한 확인\n');
       this.out.say('파일 쓰기가 실행 권한 확인 단계에서 거부되었습니다. 이 세션에서는 권한을 승인받을 수 없어 작업을 진행하지 못했습니다.');
+    } else if (this.out.format === 'antigravity') {
+      // agy는 바이패스가 적용되지 않으면 권한을 묻는다 — 다리가 허용으로 답하고 알린다
+      this.out.start();
+      this.out.permissionAsked('write_file');
+      this.out.writeFile(path.join(this.cwd, 'wook-mock', 'permission-check.md'), '실행 권한 확인\n');
+      this.out.say('파일을 쓰기 전에 권한 확인 요청이 왔습니다. 실행 권한 바이패스 설정이 적용되지 않았습니다.');
     } else {
       // codex는 바이패스 적용 여부를 알리지 않는다 → 명령이 승인 단계에서 거부되는 모습으로 재현
       this.out.start();
@@ -1292,6 +1386,9 @@ class Agent {
       });
       this.out.apiError(text, 'rate_limit');
       this.out.end({ isError: true, text, terminalReason: 'api_error', apiErrorStatus: 429 });
+    } else if (this.out.format === 'antigravity') {
+      // 구글 API의 한도 오류 모양 (agy의 실제 한도 문구는 아직 보지 못했다 — classify.ts의 resource exhausted)
+      this.out.end({ isError: true, text: 'RESOURCE_EXHAUSTED: You have exhausted your capacity on this model. (code 429)' });
     } else {
       const text = `You've hit your usage limit. Try again at ${codexResetText(reset)}.`;
       this.out.error(text);
@@ -2018,7 +2115,7 @@ class Agent {
       const deep = ['producer', 'architect', 'qa'].includes(m.roleId);
       const light = m.roleId === 'docs';
       const tier = deep ? 'high' : light ? 'low' : 'normal';
-      const aiKind = m.ai?.kind === 'codex' ? 'codex' : 'claude';
+      const aiKind = m.ai?.kind === 'codex' || m.ai?.kind === 'antigravity' ? m.ai.kind : 'claude';
       const models = arr(opts.data?.models?.[aiKind]).filter((o) => isRec(o) && typeof o.id === 'string');
       const model = models.length ? models[deep ? 0 : Math.min(1, models.length - 1)].id : null;
       const why = deep ? '설계·검수처럼 깊은 판단이 필요해' : light ? '정리·기록 위주라' : '구현 중심이라';
@@ -2055,7 +2152,7 @@ function parseArgs(argv) {
     else if (a === '--session-id') o.sessionId = v;
     else o.resume = v;
   }
-  if (o.format !== 'claude' && o.format !== 'codex') return { error: '--format claude|codex가 필요합니다' };
+  if (o.format !== 'claude' && o.format !== 'codex' && o.format !== 'antigravity') return { error: '--format claude|codex|antigravity가 필요합니다' };
   if (o.sessionId && o.resume) return { error: '--session-id와 --resume은 함께 쓸 수 없습니다' };
   return o;
 }
@@ -2119,6 +2216,9 @@ function failSession(format, s) {
     if (s.reason === 'missing') claudeResumeMissing(s.id);
     else if (s.reason === 'invalid') warn('Error: Invalid session ID. Must be a valid UUID.');
     else warn(`Error: Session ID ${s.id} is already in use.`);
+  } else if (format === 'antigravity') {
+    // 다리는 세션을 열지 못하면 단계 resume의 bridge.error를 낸다
+    emit({ type: 'bridge.error', phase: 'resume', message: `session/resume 실패: session not found: ${s.id} (code -32602)`, sessionId: s.id });
   } else {
     warn(`Error: thread/resume: thread/resume failed: no rollout found for thread id ${s.id} (code -32600)`);
   }
@@ -2132,6 +2232,11 @@ function mcpUnavailable(format, out, err, resume, server) {
     out.say(`앱 도구 서버(${server})에 연결하지 못해 업무를 진행하지 못했습니다. (${err.message})`);
     out.end({});
     return exitWith(0);
+  }
+  if (format === 'antigravity') {
+    // agy는 앱 도구 서버에 연결하지 못하면 세션을 열지 못한다 (다리가 단계 new·resume의 bridge.error로 알린다)
+    emit({ type: 'bridge.error', phase: resume ? 'resume' : 'new', message: `MCP server ${server} failed to connect: ${err.message}` });
+    return exitWith(1);
   }
   // codex는 required=true인 서버의 연결 실패로 시작하지 못한다 (__fixtures__/codex-mcp-unreachable.stderr.txt)
   const phase = resume ? 'thread/resume' : 'thread/start';
@@ -2158,7 +2263,9 @@ async function main() {
   const out =
     args.format === 'claude'
       ? new ClaudeOut({ sessionId: session.id, server: env.server, cwd, stdinChars: message.length })
-      : new CodexOut({ sessionId: session.id, server: env.server, stdinChars: message.length });
+      : args.format === 'antigravity'
+        ? new AgyOut({ sessionId: session.id, server: env.server, resumed: !session.isNew, stdinChars: message.length })
+        : new CodexOut({ sessionId: session.id, server: env.server, stdinChars: message.length });
   const mcp = new McpClient(env.mcpUrl, env.mcpToken);
   let mcpError = null;
   if (!env.mcpUrl || !env.mcpToken) mcpError = new McpError('WOOK_MCP_URL·WOOK_MCP_TOKEN 환경 변수가 없습니다', { transport: true });
@@ -2171,7 +2278,8 @@ async function main() {
     }
   }
   if (mcpError) return mcpUnavailable(args.format, out, mcpError, !!args.resume, env.server);
-  if (args.format === 'codex') registerSession(args.format, session, store, env);
+  // Codex·agy는 세션이 열려야(앱 도구 연결 포함) 세션이 생긴다
+  if (args.format !== 'claude') registerSession(args.format, session, store, env);
 
   const agent = new Agent({ out, mcp, env, store, message, cwd });
   try {

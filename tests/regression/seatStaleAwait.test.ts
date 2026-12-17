@@ -319,7 +319,7 @@ describe('replace_producer — 그 프로듀서의 정지를 기다리는 사이
       );
       await waitFor(g.called, 'replace_producer가 그 프로듀서의 정지를 기다림');
       if (how === 'catalog') {
-        await e.internal('settings.update', { team: { modelCatalog: { claude: [{ id: 'sonnet', label: 'Sonnet', note: '' }], codex: [{ id: 'gpt-6-sol', label: 'GPT-6 Sol', note: '' }] } } });
+        await e.internal('settings.update', { team: { modelCatalog: { claude: [{ id: 'sonnet', label: 'Sonnet', note: '' }], codex: [{ id: 'gpt-6-sol', label: 'GPT-6 Sol', note: '' }], antigravity: [] } } });
       } else {
         vi.spyOn(e.core.team, 'insertMember').mockImplementation(() => {
           throw new Error('저장소에 쓰지 못함 (시험)');

@@ -16,7 +16,7 @@ it('exposes the ordered catalog for a teammate and excludes main and retired mem
   expect((await bridge.invoke('members.getDetail', 'M-MAIN')).aiSuggestion).toBeNull();
   expect(fakeSuggestionOptions({ ...members[2], deleted: true }, settings.team)).toBeNull();
   const { aiSuggestion } = await bridge.invoke('members.getDetail', 'M-0002');
-  expect(aiSuggestion?.models.map(row => row.kind)).toEqual(['claude', 'claude', 'claude', 'claude', 'codex']);
+  expect(aiSuggestion?.models.map(row => row.kind)).toEqual(['claude', 'claude', 'claude', 'claude', 'codex', 'antigravity']);
   expect(aiSuggestion?.models.every(row => row.note)).toBe(true);
   expect(aiSuggestion?.effortTiers.map(row => row.label)).toEqual(['높게', '보통', '낮게']);
   expect(aiSuggestion?.fixed).toBe(true);

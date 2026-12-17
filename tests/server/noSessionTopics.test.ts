@@ -316,6 +316,7 @@ describe('세션 없는 SSE 연결 (프로브 P4·P6)', () => {
     const pre = (await (await fetch(`${server.url}/api/invoke`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'p-1', method: 'system.prereqs', args: [] }) })).json()) as {
       value: { claude: { version: string | null }; codex: { version: string | null } };
     };
-    expect([pre.value.claude.version, pre.value.codex.version, ...snaps.at(-1)!.ai.map((a) => a.version)]).toEqual([null, null, null, null]);
+    // AI 상태는 claude·codex·antigravity 셋 (S10-39)
+    expect([pre.value.claude.version, pre.value.codex.version, ...snaps.at(-1)!.ai.map((a) => a.version)]).toEqual([null, null, null, null, null]);
   });
 });

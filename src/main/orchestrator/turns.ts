@@ -1387,7 +1387,8 @@ export class TurnRunner {
     l.cleanup.push(tmp);
     const settings = ctx.settings();
     const env: Record<string, string> = {};
-    if (!mock && settings.account.authMode[cli] === 'api_key') {
+    // API 키 방식은 claude·codex만 (Antigravity CLI는 구독으로만 쓴다, S10-39)
+    if (!mock && cli !== 'antigravity' && settings.account.authMode[cli] === 'api_key') {
       const key = await ctx.deps.secrets.get(cli === 'claude' ? SECRET_KEYS.apiKeyClaude : SECRET_KEYS.apiKeyCodex);
       if (key) {
         if (cli === 'claude') env.ANTHROPIC_API_KEY = key;

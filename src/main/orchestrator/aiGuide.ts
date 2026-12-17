@@ -30,6 +30,20 @@ export const DEFAULT_MODEL_CATALOG: ModelCatalog = {
     { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', note: '효율적이고 화면·이미지 이해와 컴퓨터 조작에 강하다 — 화면을 보고 확인할 일이 많은 UI 작업' },
     { id: 'gpt-6-luna', label: 'GPT-6 Luna', note: '빠르고 가볍다. 쉬운 작업 — 단순 수정과 반복' },
   ],
+  // Antigravity CLI(agy)로 쓰는 모델 — agy 1.5.23의 `agy models` 목록(2026-12-03, S10-39). 모델을 정하지 않으면 agy 기본(Gemini 4 Neon).
+  // Gemini 모델끼리의 장단점은 agy가 알려 주지 않아 적지 않았다 — 확인된 것(노력치 범위·쓰는 한도)만 적는다. 이름이 Orchestrator인 모델은 agy 안에서
+  // 하위 에이전트를 부리는 모델로 보여(확인하지 않음) 턴 상한·정지 제어 밖으로 나갈 수 있어 넣지 않는다 (Codex ultra와 같은 까닭)
+  antigravity: [
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon', note: 'agy의 기본 Gemini 모델. 노력치 low~xhigh. 구글 계정의 Gemini 한도를 쓴다 — Claude·Codex 구독 한도와 따로 센다' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', note: 'Gemini 모델. 노력치 low~xhigh. Gemini 한도를 쓴다' },
+    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', note: 'Gemini 모델. 노력치 low~high(xhigh 없음 — 주면 high로 돈다). Gemini 한도를 쓴다' },
+    {
+      id: 'claude-opus-5-5',
+      label: 'Claude Opus 5.5 (agy)',
+      note: 'agy를 거쳐 쓰는 Claude Opus 5.5. 노력치 low~high. 구글 계정의 "Claude and GPT models" 한도를 쓴다 — Claude Code 구독 한도가 찼을 때 대신 쓸 수 있다',
+    },
+    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (agy)', note: 'agy를 거쳐 쓰는 Claude Sonnet 5.5. 노력치 low~high. 구글 계정의 "Claude and GPT models" 한도를 쓴다' },
+  ],
 };
 
 /** 앞 판의 기본 목록에 있던 설명 — 저장된 설명이 이것 그대로면(고친 적 없음) 새 설명으로 바꾼다 (migrations.migrateModelCatalog) */
@@ -72,6 +86,11 @@ export const EFFORT_GUIDE = {
       'GPT-6 Luna·GPT-6 Sol은 기본값이 medium이다. Luna는 쉬운 작업용이라, 높은 노력치가 필요한 일이면 노력치보다 모델을 올린다.',
       '어려운 일은 Astra로 올리고, 쉬운 일은 Sol이나 Luna에 낮은 노력치를 준다 — Astra에 낮은 노력치를 주어 쉬운 일을 시키지 않는다.',
     ],
+    antigravity: [
+      'Antigravity(agy)의 노력치는 low·medium·high·xhigh다(max 없음). agy 기본값은 high다.',
+      'Gemini 4 Carbon과 agy의 Claude 모델은 xhigh를 받지 않는다 — xhigh를 주면 high로 돈다.',
+      'agy는 구글 계정의 한도(Gemini 모델 한도, Claude·GPT 모델 한도)를 쓴다 — Claude Code·Codex 한도와 따로 세므로, 그쪽 한도가 찼을 때 일을 나눠 맡길 수 있다.',
+    ],
   },
   howToSet: 'effort_tier(high·normal·low)는 운영 설정의 연결표(effortTierMapping)로 실제 값이 되고, effort에 실제 값(low·medium·high·xhigh·max)을 바로 줄 수도 있다(effort가 우선).',
 } as const;
@@ -79,7 +98,7 @@ export const EFFORT_GUIDE = {
 /** 채용할 때 고르는 차례 — list_ai_options의 guide.hiring */
 export const HIRING_GUIDE: readonly string[] = [
   '맡길 일을 먼저 본다: 무엇을 만들거나 판단하는가, 틀리면 얼마나 비싼가, 얼마나 오래 이어지는가.',
-  'AI 종류를 고른다: 설계·기획·검수·문서처럼 판단과 글이 중심이면 Claude, 구현·리팩터링·UI처럼 코드를 많이 쓰는 일이면 Codex(GPT)가 기본이다 — 역할의 기본값이 이 구분을 따른다.',
+  'AI 종류를 고른다: 설계·기획·검수·문서처럼 판단과 글이 중심이면 Claude, 구현·리팩터링·UI처럼 코드를 많이 쓰는 일이면 Codex(GPT)가 기본이다 — 역할의 기본값이 이 구분을 따른다. 셋째 종류 Antigravity(agy, Gemini)는 팀원으로만 쓴다(메인 자리 불가) — 일을 나눠 맡기거나 Claude·Codex 한도가 찼을 때 쓴다. 서버 PC에 agy가 없거나 로그인돼 있지 않으면(ai.antigravity) 고르지 않는다.',
   '모델을 고른다: models의 note(모델마다의 장점)를 보고, 그 일을 해낼 가장 가벼운 모델을 고른다. 어려운 일에 가벼운 모델을 쓰지 않는다.',
   '노력치를 고른다: guide.effort의 levels를 본다. 설계·검수·복잡한 디버깅은 high 이상, 보통 구현은 medium, 단순 반복은 low.',
   'usageLimits를 본다: 주간 한도에 걸린 계열의 모델은 기한까지 턴을 시작하지 못한다 — 급한 일이면 다른 계열을 고른다.',

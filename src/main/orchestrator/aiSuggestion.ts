@@ -34,7 +34,11 @@ export function aiSuggestionOptions(core: Core, m: Member): AiSuggestionOptionsV
   const valueOf = (kind: AiKind, tier: EffortTier) => core.team.effortValue({ kind, model: null, effortTier: tier, effortOverride: null });
   return {
     models: AI_KINDS.flatMap((kind) => (catalog?.[kind] ?? []).map((o) => ({ id: o.id, kind, label: o.label, note: o.note }))),
-    effortTiers: EFFORT_TIERS.map((tier) => ({ tier, label: EFFORT_TIER_LABEL[tier], values: { claude: valueOf('claude', tier), codex: valueOf('codex', tier) } })),
+    effortTiers: EFFORT_TIERS.map((tier) => ({
+      tier,
+      label: EFFORT_TIER_LABEL[tier],
+      values: Object.fromEntries(AI_KINDS.map((kind) => [kind, valueOf(kind, tier)])) as Record<AiKind, string>,
+    })),
     fixed: isAiFixed(core.ctx, m),
   };
 }

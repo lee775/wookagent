@@ -244,13 +244,18 @@ describe('팀원 AI 변경 건의 — 지침과 화면 데이터', () => {
     const d = await e.invoke('members.getDetail', e.devId);
     const o = d.aiSuggestion!;
     const catalog = e.ctx.settings().team.modelCatalog!;
-    expect(o.models).toEqual([...catalog.claude.map((m) => ({ ...m, kind: 'claude' })), ...catalog.codex.map((m) => ({ ...m, kind: 'codex' }))]);
+    expect(o.models).toEqual([
+      ...catalog.claude.map((m) => ({ ...m, kind: 'claude' })),
+      ...catalog.codex.map((m) => ({ ...m, kind: 'codex' })),
+      ...catalog.antigravity.map((m) => ({ ...m, kind: 'antigravity' })),
+    ]);
     expect(o.models.find((m) => m.id === 'opus')).toMatchObject({ kind: 'claude', label: 'Opus' });
     expect(o.models.find((m) => m.id === 'opus')!.note.length).toBeGreaterThan(5);
+    expect(o.models.find((m) => m.id === 'gemini-4-neon')).toMatchObject({ kind: 'antigravity' });
     expect(o.effortTiers).toEqual([
-      { tier: 'high', label: '높게', values: { claude: 'high', codex: 'high' } },
-      { tier: 'normal', label: '보통', values: { claude: 'medium', codex: 'medium' } },
-      { tier: 'low', label: '낮게', values: { claude: 'low', codex: 'low' } },
+      { tier: 'high', label: '높게', values: { claude: 'high', codex: 'high', antigravity: 'high' } },
+      { tier: 'normal', label: '보통', values: { claude: 'medium', codex: 'medium', antigravity: 'medium' } },
+      { tier: 'low', label: '낮게', values: { claude: 'low', codex: 'low', antigravity: 'low' } },
     ]);
     expect(o.fixed).toBe(false);
     await e.main('set_member_ai', { member_id: e.devId, model: 'gpt-6.2-sol', effort_tier: 'normal', reason: '일상 구현' });

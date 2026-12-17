@@ -619,6 +619,7 @@ export const settings: Settings = {
     authMode: {
       claude: 'subscription',
       codex: 'subscription',
+      antigravity: 'subscription',
     },
   },
   team: {
@@ -629,6 +630,11 @@ export const settings: Settings = {
         low: 'low',
       },
       codex: {
+        high: 'high',
+        normal: 'medium',
+        low: 'low',
+      },
+      antigravity: {
         high: 'high',
         normal: 'medium',
         low: 'low',
@@ -652,6 +658,7 @@ export const settings: Settings = {
           note: '코드 구현과 검토',
         },
       ],
+      antigravity: [{ id: 'gemini-4-neon', label: 'Gemini 4 Neon', note: 'agy의 기본 Gemini 모델' }],
     },
   },
   execution: {

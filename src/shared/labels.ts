@@ -114,12 +114,14 @@ export const EFFORT_TIER_LABEL: Record<EffortTier, string> = {
 export const AI_KIND_LABEL: Record<AiKind, string> = {
   claude: 'Claude',
   codex: 'Codex',
+  antigravity: 'Antigravity',
 };
 
 /** 턴·세션을 실행한 쪽 (리드 결정 S7-2) — 외부 보유자를 CLI로 보이지 않게 */
 export const RUNNER_KIND_LABEL: Record<RunnerKind, string> = {
   claude: 'Claude CLI',
   codex: 'Codex CLI',
+  antigravity: 'Antigravity CLI',
   external: '외부 에이전트',
 };
 

@@ -21,12 +21,14 @@ export {
   CODEX_ISOLATION_ARGS,
   type CodexAdapterOptions,
 } from './codexAdapter';
+export { createAntigravityAdapter, agyBridgeInput, AGY_TOKEN_ENV, type AntigravityAdapterOptions, type AgyBridgeInput } from './antigravityAdapter';
 export {
   resolveCli,
   detectCli,
   parseCliVersion,
   parseClaudeAuthStatus,
   parseCodexLoginStatus,
+  parseAgyUsage,
   codexNativeFromPackageRoot,
   cliLauncherEnv,
   runCommand,
@@ -38,11 +40,12 @@ export {
   type CommandResult,
   type RunCommand,
 } from './resolveCli';
-export { buildChildEnv, INHERITED_SESSION_VARS, LaunchError, CLAUDE_EFFORTS, CODEX_EFFORTS } from './common';
+export { buildChildEnv, INHERITED_SESSION_VARS, LaunchError, CLAUDE_EFFORTS, CODEX_EFFORTS, ANTIGRAVITY_EFFORTS } from './common';
 export {
   createParserFor,
   createClaudeParser,
   createCodexParser,
+  createAntigravityParser,
   classifyErrorText,
   parseResetAt,
   isPermissionPromptText,

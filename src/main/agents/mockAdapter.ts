@@ -1,7 +1,7 @@
 /**
  * 모의 에이전트 어댑터 (기획서 16장 MOCK-06, ARCHITECTURE 14장).
  *
- * <node> resources/mock-agent/mock-agent.mjs --format claude|codex (--session-id <id> | --resume <id>)
+ * <node> resources/mock-agent/mock-agent.mjs --format claude|codex|antigravity (--session-id <id> | --resume <id>)
  *        < [지침 블록 + 메시지](표준 입력)
  *
  * - 실행 파일은 Node(테스트) 또는 ELECTRON_RUN_AS_NODE=1인 Electron(앱)이다. 그 환경은 nodeExecEnv로 받는다.
@@ -12,9 +12,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { MOCK_SCENARIOS, type AiKind } from '@shared/domain';
+import { AI_KINDS, MOCK_SCENARIOS, type AiKind } from '@shared/domain';
 import type { AgentAdapter, CliStatus, EventParser, MockLaunchOptions, PreparedRun, TurnLaunch } from './types';
-import { CLAUDE_EFFORTS, CODEX_EFFORTS, LaunchError, buildChildEnv, displayCommand, isUuid, validateLaunch } from './common';
+import { ANTIGRAVITY_EFFORTS, CLAUDE_EFFORTS, CODEX_EFFORTS, LaunchError, buildChildEnv, displayCommand, isUuid, validateLaunch } from './common';
 import { codexMessageWithInstructions } from './codexAdapter';
 import { createParserFor } from './parsers';
 
@@ -33,7 +33,8 @@ export interface MockAdapterOptions {
   platform?: NodeJS.Platform;
 }
 
-const FORMAT_LABEL: Record<AiKind, 'Claude Code' | 'Codex'> = { claude: 'Claude Code', codex: 'Codex' };
+const FORMAT_LABEL: Record<AiKind, 'Claude Code' | 'Codex' | 'Antigravity CLI'> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity CLI' };
+const FORMAT_EFFORTS: Record<AiKind, readonly string[]> = { claude: CLAUDE_EFFORTS, codex: CODEX_EFFORTS, antigravity: ANTIGRAVITY_EFFORTS };
 const ROLES: readonly MockLaunchOptions['role'][] = ['main', 'producer', 'member'];
 // eslint-disable-next-line no-control-regex
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
@@ -66,10 +67,10 @@ export function createMockAdapter(opts: MockAdapterOptions): AgentAdapter {
       const mock = launch.mock;
       if (!mock) throw new LaunchError('모의 에이전트 실행 설정(launch.mock)이 없습니다');
       validateMockOptions(mock);
-      if (launch.format !== 'claude' && launch.format !== 'codex') throw new LaunchError(`모의 에이전트 출력 형식이 올바르지 않습니다: ${String(launch.format)}`);
+      if (!(AI_KINDS as readonly string[]).includes(launch.format)) throw new LaunchError(`모의 에이전트 출력 형식이 올바르지 않습니다: ${String(launch.format)}`);
       // 실제 어댑터와 같은 검사를 거친다 — 모의 실행에서 통과한 값이 실제 실행에서 거부되지 않게
       try {
-        await validateLaunch(FORMAT_LABEL[launch.format], launch, launch.format === 'claude' ? CLAUDE_EFFORTS : CODEX_EFFORTS);
+        await validateLaunch(FORMAT_LABEL[launch.format], launch, FORMAT_EFFORTS[launch.format]);
       } catch (e) {
         if (e instanceof LaunchError) throw new LaunchError(`모의 에이전트(${launch.format} 형식): ${e.message}`);
         throw e;

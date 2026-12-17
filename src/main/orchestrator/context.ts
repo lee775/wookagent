@@ -77,7 +77,7 @@ export interface OrchestratorDeps {
   clock: Clock;
   git: GitService;
   runner: ProcessRunner;
-  adapters: { claude: AgentAdapter; codex: AgentAdapter; mock: AgentAdapter };
+  adapters: { claude: AgentAdapter; codex: AgentAdapter; antigravity: AgentAdapter; mock: AgentAdapter };
   createToolServer: (opts: AppToolServerOptions) => AppToolServer;
   secrets: SecretStore;
   /**

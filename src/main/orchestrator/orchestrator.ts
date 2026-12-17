@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import type { AppSnapshot, AuthState, EmergencySummary, TrayStatus } from '@shared/views';
 import { LOCKED_SEAT } from '@shared/views';
 import type { WookTopic, WookTopics } from '@shared/ipc';
-import { OWNER, type AiKind, type NavTarget } from '@shared/domain';
+import { AI_KINDS, OWNER, type AiKind, type NavTarget } from '@shared/domain';
 import type { Backend } from '../backend/types';
 import { createOwnerInvoke } from '../backend/ownerGate';
 import type { ToolCallLog } from '../mcp/types';
@@ -213,7 +213,7 @@ export async function createOrchestrator(deps: OrchestratorDeps): Promise<Orches
   // 알 수 없으면(null) 그대로 둔다 (리드 결정 7). 예전에는 재로그인 필요가 재시작으로도 풀리지 않아, 메인 에이전트의 AI 종류에 걸리면 메인이 영영 막혔다.
   // API 키 방식이고 키가 등록돼 있으면 로그인 필요(false)도 알 수 없음으로 본다 — 키가 맞는지는 실제 턴만 안다 (리드 결정 16, loginStateForAuth)
   void (async () => {
-    for (const kind of ['claude', 'codex'] as const) {
+    for (const kind of AI_KINDS) {
       try {
         const st = await deps.adapters[kind].detect();
         const loggedIn = await loginStateForAuth(kind, st.loggedIn, ctx.settings().account.authMode[kind], deps.secrets);
@@ -231,7 +231,8 @@ export async function createOrchestrator(deps: OrchestratorDeps): Promise<Orches
           ctx.bus.signal('tick');
         }
         // 받는 가장 낮은 버전보다 낮거나 버전을 읽지 못함 → 해당 AI 종류의 새 작업을 멈추고 긴급 알림 (CLI-15). 확인한 범위보다 새 버전은 받는다 (리드 결정 S10-38)
-        if (problem) {
+        // Antigravity CLI는 고를 수 있는 셋째 AI다 — 깔지 않은 서버에서 시작할 때마다 긴급 알림을 띄우지 않는다 (그 종류로 정한 팀원의 턴은 실행 전 검사가 막는다, S10-39)
+        if (problem && !(kind === 'antigravity' && !st.installed)) {
           ctx.notify({ level: 'urgent', title: `${kind} CLI 확인 필요`, body: problem, link: { tab: 'settings', section: 'account' }, key: `cli-problem:${kind}` });
         }
       } catch (e) {

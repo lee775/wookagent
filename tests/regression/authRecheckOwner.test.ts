@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MAIN_AGENT_ID } from '@shared/domain';
+import { MAIN_AGENT_ID, type AiKind } from '@shared/domain';
 import { createRedactor } from '@core/redact';
 import { systemClock } from '@core/time';
 import { openStore } from '../../src/main/db/store';
@@ -75,10 +75,10 @@ describe('재로그인 필요는 대표의 다시 확인과 시작 때 CLI 확�
   it('시작 때 CLI 확인: 로그인 필요(false)면 걸고 처음 걸린 때를 그대로 두며, 알 수 없으면(null) 그대로 두고, 확인되면(true) 푼다', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'wook-test-auth-start-'));
     dirs.push(dataDir);
-    const loggedIn: { claude: boolean | null; codex: boolean | null } = { claude: true, codex: true };
+    const loggedIn: Record<AiKind, boolean | null> = { claude: true, codex: true, antigravity: true };
     // 앱을 시작하고 시작 때 CLI 확인이 끝날 때까지 기다린다
     const start = async (): Promise<Orchestrator> => {
-      const adapter = (kind: 'claude' | 'codex' | 'mock'): AgentAdapter => ({
+      const adapter = (kind: AgentAdapter['kind']): AgentAdapter => ({
         kind,
         detect: async (): Promise<CliStatus> => ({ installed: true, path: 'fake', version: '9.9.9', loggedIn: kind === 'mock' ? true : loggedIn[kind], problem: null, detail: '가짜' }),
         prepare: async () => {
@@ -104,7 +104,7 @@ describe('재로그인 필요는 대표의 다시 확인과 시작 때 CLI 확�
         clock: systemClock,
         git: createGitService(),
         runner,
-        adapters: { claude: adapter('claude'), codex: adapter('codex'), mock: adapter('mock') },
+        adapters: { claude: adapter('claude'), codex: adapter('codex'), antigravity: adapter('antigravity'), mock: adapter('mock') },
         createToolServer: () => ({
           url: 'http://127.0.0.1:9/mcp',
           start: async () => ({ url: 'http://127.0.0.1:9/mcp', port: 9 }),

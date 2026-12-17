@@ -11,7 +11,8 @@ import { execFile } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { delimiter, join, posix } from 'node:path';
-import type { AiKind } from '@shared/domain';
+// 배치 점검은 claude·codex만 본다 (deployCheck.ts와 같다, S10-39)
+import type { MainAiKind as AiKind } from '@shared/domain';
 import type { ApiKeyState, BackendOperatorStatus } from '../main/backend/types';
 import { fileSecretStoreProblem, fileStoreText, secretsDirOf } from '../main/auth/fileSecretStore';
 import { operatorRequest } from './admin';

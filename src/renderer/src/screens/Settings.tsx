@@ -129,7 +129,7 @@ export function SettingsScreen({ snapshot, section, setSection, logout, openTask
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [prereqs, setPrereqs] = useState<PrereqStatus | null>(null);
   const [secret, setSecret] = useState('');
-  const [keys, setKeys] = useState<Record<AiKind, string>>({ claude: '', codex: '' });
+  const [keys, setKeys] = useState<Record<AiKind, string>>({ claude: '', codex: '', antigravity: '' });
   const [logFilter, setLogFilter] = useState<LogFilter>({ limit: 100 });
   const [logs, setLogs] = useState<ActivityView[]>([]);
   const [notice, setNotice] = useState('');

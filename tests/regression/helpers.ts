@@ -35,7 +35,7 @@ export function git(cwd: string, args: string[]): string {
 }
 
 /** CLI를 띄우지 않는 어댑터. prepare를 넘기면 그걸 쓴다 */
-export function stubAdapter(kind: 'claude' | 'codex' | 'mock', prepare?: AgentAdapter['prepare']): AgentAdapter {
+export function stubAdapter(kind: AgentAdapter['kind'], prepare?: AgentAdapter['prepare']): AgentAdapter {
   return {
     kind,
     detect: async () => ({ installed: true, path: null, version: 'stub', loggedIn: true, problem: null, detail: 'stub' }),
@@ -64,7 +64,7 @@ export interface BootOptions {
   runner?: boolean;
   checkCommands?: string[];
   team?: ('developer' | 'qa')[];
-  adapters?: Partial<Record<'claude' | 'codex' | 'mock', AgentAdapter>>;
+  adapters?: Partial<Record<AgentAdapter['kind'], AgentAdapter>>;
 }
 
 export interface Env {
@@ -95,7 +95,12 @@ export async function boot(o: BootOptions = {}): Promise<Env> {
     clock: harnessClock,
     git: createGitService(),
     runner,
-    adapters: { claude: o.adapters?.claude ?? stubAdapter('claude'), codex: o.adapters?.codex ?? stubAdapter('codex'), mock: o.adapters?.mock ?? stubAdapter('mock') },
+    adapters: {
+      claude: o.adapters?.claude ?? stubAdapter('claude'),
+      codex: o.adapters?.codex ?? stubAdapter('codex'),
+      antigravity: o.adapters?.antigravity ?? stubAdapter('antigravity'),
+      mock: o.adapters?.mock ?? stubAdapter('mock'),
+    },
     createToolServer: () => {
       throw new Error('회귀 테스트: 앱 도구 서버를 띄우지 않습니다');
     },

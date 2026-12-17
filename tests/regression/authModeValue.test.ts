@@ -71,11 +71,13 @@ describe('AI 인증 방식은 subscription·api_key만 (리드 결정 34)', () =
     env = await bootRestartable({ mock: false });
     const e = env;
     await e.main('update_settings', { patch: { account: { authMode: { claude: 'api_key' } } }, reason: '대표 명령: 결제를 API 키로' });
-    expect(e.ctx.settings().account.authMode).toEqual({ claude: 'api_key', codex: 'subscription' });
+    // Antigravity는 구독(구글 로그인)만 — 늘 subscription (S10-39)
+    expect(e.ctx.settings().account.authMode).toEqual({ claude: 'api_key', codex: 'subscription', antigravity: 'subscription' });
     expect(await codeOf(e.invoke('settings.update', { account: { authMode: { codex: 'api_key' } } }))).toBe('ok');
-    expect(e.ctx.settings().account.authMode).toEqual({ claude: 'api_key', codex: 'api_key' });
+    expect(e.ctx.settings().account.authMode).toEqual({ claude: 'api_key', codex: 'api_key', antigravity: 'subscription' });
     expect(await codeOf(e.invoke('settings.update', { account: { authMode: { claude: 'subscription', codex: 'subscription' } } }))).toBe('ok');
-    expect(e.ctx.settings().account.authMode).toEqual({ claude: 'subscription', codex: 'subscription' });
+    expect(e.ctx.settings().account.authMode).toEqual({ claude: 'subscription', codex: 'subscription', antigravity: 'subscription' });
+    expect(await codeOf(e.invoke('settings.update', { account: { authMode: { antigravity: 'api_key' } } }))).toBe('invalid');
     expect(e.ctx.store.activity.search({ text: '운영 설정 변경', limit: 10 }).some((r) => r.actor === MAIN_AGENT_ID)).toBe(true);
     // 메인이 보는 도구 설명이 받는 값을 말한다
     expect(TOOL_SPECS.find((t) => t.name === 'update_settings')!.description).toContain('account.authMode(AI 종류별 "subscription"(구독)·"api_key"(API 키 방식)');

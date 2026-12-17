@@ -41,7 +41,7 @@ it('S4-37-fake-codex-default. uses CLI default wording when Codex has neither a 
   const { fakeBridge } = await import('./index');
   const { settings } = await import('./data');
   settings.general.mainAgent.kind = 'codex';
-  settings.team.modelCatalog = { claude: [], codex: [] };
+  settings.team.modelCatalog = { claude: [], codex: [], antigravity: [] };
   const stale = { ...settings.general.mainAgent, model: 'stale-model' };
   await expect(fakeBridge.invoke('settings.update', { general: { mainAgent: stale } }, { mainAgent: stale })).rejects.toMatchObject({
     code: 'conflict', message: '메인 AI가 그사이 Codex CLI(CLI 기본 모델, 노력치 high)로 바뀌었습니다. 아무것도 저장하지 않았습니다 — 바뀐 메인 AI를 확인한 뒤 다시 바꾸세요',

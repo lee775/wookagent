@@ -146,9 +146,10 @@ export const MODEL_CATALOG_KEY = 'catalog.models.v2';
 export function migrateModelCatalog(ctx: Ctx): void {
   if (ctx.store.kv.get(MODEL_CATALOG_KEY)) return;
   const s = ctx.settings();
-  const saved = s.team.modelCatalog ?? { claude: [], codex: [] };
+  const saved = s.team.modelCatalog ?? { claude: [], codex: [], antigravity: [] };
   const changed: string[] = [];
-  const next = { claude: saved.claude.map((o) => ({ ...o })), codex: saved.codex.map((o) => ({ ...o })) };
+  // Antigravity 목록은 이 이전보다 뒤에 생겼다 — 읽을 때 기본 목록으로 채워진 그대로 둔다 (S10-39)
+  const next = { claude: saved.claude.map((o) => ({ ...o })), codex: saved.codex.map((o) => ({ ...o })), antigravity: (saved.antigravity ?? []).map((o) => ({ ...o })) };
   for (const kind of ['claude', 'codex'] as const) {
     for (const d of DEFAULT_MODEL_CATALOG[kind]) {
       const cur = next[kind].find((o) => o.id === d.id);

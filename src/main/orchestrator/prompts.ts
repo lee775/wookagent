@@ -118,7 +118,7 @@ function pluginRules(p: SharedPlugins, isMain: boolean): string[] {
         '폴더 안의 파일은 고치지 않는다.',
       ];
   lines.push('그 스킬·명령·에이전트의 지침이 이 작업 규칙과 어긋나면(커밋·푸시·설치·작업 폴더 밖 쓰기 등) 이 작업 규칙이 먼저다.');
-  if (isMain) lines.push(`팀원에게 특정 스킬·명령·에이전트를 쓰게 하려면 지시에 그 이름을 적는다 (예: ${names[0]}:<이름>). Claude 팀원과 Codex 팀원 모두 같은 것을 쓸 수 있다.`);
+  if (isMain) lines.push(`팀원에게 특정 스킬·명령·에이전트를 쓰게 하려면 지시에 그 이름을 적는다 (예: ${names[0]}:<이름>). Claude·Codex·Antigravity 팀원 모두 같은 것을 쓸 수 있다.`);
   return lines;
 }
 

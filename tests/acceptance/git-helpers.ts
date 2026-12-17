@@ -383,7 +383,7 @@ export async function restartServices(prev: Env): Promise<Env> {
     clock: harnessClock,
     git: createGitService(),
     runner: noRunner,
-    adapters: { claude: stubAdapter('claude'), codex: stubAdapter('codex'), mock: stubAdapter('mock') },
+    adapters: { claude: stubAdapter('claude'), codex: stubAdapter('codex'), antigravity: stubAdapter('antigravity'), mock: stubAdapter('mock') },
     createToolServer: () => {
       throw new Error('인수 테스트: 앱 도구 서버를 띄우지 않습니다');
     },

@@ -12,7 +12,7 @@
  * subscription·api_key만 받는다 (같은 길, 리드 결정 34)
  * 데스크톱 운영자는 모의 실행을 끄기만 한다(backend/ownerGate.ts). 설치된 앱에서 모의 실행이 켜져 있으면 시작 때 한 번 알린다 (noticeMockOn, 리드 결정 23)
  */
-import type { Settings } from '@shared/domain';
+import { AI_KINDS, type Settings } from '@shared/domain';
 import type { Ctx } from './context';
 import { defaultSettings } from './defaults';
 
@@ -129,7 +129,7 @@ export function executionPatchProblems(patch: unknown): string[] {
 /** 백업 보관 수(general.backup.keep)의 범위 — 정수 */
 export const BACKUP_KEEP_LIMIT = { min: 1, max: 365 } as const;
 
-const MODEL_CATALOG_KINDS: readonly string[] = ['claude', 'codex'];
+const MODEL_CATALOG_KINDS: readonly string[] = AI_KINDS;
 
 /** AI 인증 방식(account.authMode)의 값 — 구독·API 키 (리드 결정 34) */
 const AUTH_MODES: readonly Settings['account']['authMode'][keyof Settings['account']['authMode']][] = ['subscription', 'api_key'];
@@ -156,8 +156,10 @@ export function settingsShapeProblems(patch: unknown): string[] {
     if (!isPlainObject(authMode)) out.push(`AI 인증 방식(account.authMode)은 AI 종류별 값을 담은 객체여야 합니다(${valueText(authMode)})`);
     else {
       for (const [kind, mode] of Object.entries(authMode)) {
-        if (!MODEL_CATALOG_KINDS.includes(kind)) out.push(`AI 인증 방식의 AI 종류 ${kind.slice(0, 20)} — claude·codex만`);
+        if (!MODEL_CATALOG_KINDS.includes(kind)) out.push(`AI 인증 방식의 AI 종류 ${kind.slice(0, 20)} — ${AI_KINDS.join('·')}만`);
         else if (!(AUTH_MODES as readonly unknown[]).includes(mode)) out.push(`AI 인증 방식(account.authMode.${kind}) ${valueText(mode)} — subscription(구독)·api_key(API 키)만`);
+        // Antigravity CLI는 API 키 방식이 없다 — 구글 로그인(구독)으로만 쓴다 (S10-39)
+        else if (kind === 'antigravity' && mode !== 'subscription') out.push('AI 인증 방식(account.authMode.antigravity) — Antigravity CLI는 subscription(구글 로그인)만');
       }
     }
   }

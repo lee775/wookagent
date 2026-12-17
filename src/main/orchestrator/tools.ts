@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { ActivityKind, AiConfig, AiKind, EffortTier, HoldReason, Member, NavTarget, Priority, Question, Role, RunnerKind, ScopeStop, Settings, StopMode, Task, TaskType, Turn } from '@shared/domain';
-import { AI_KINDS, EFFORT_LEVELS, MAIN_AGENT_ID } from '@shared/domain';
+import { AI_KINDS, EFFORT_LEVELS, MAIN_AGENT_ID, MAIN_AI_KINDS } from '@shared/domain';
 import { HOLD_REASON_LABEL, TURN_END_LABEL, WORK_KIND_LABEL } from '@shared/labels';
 import type { CliEvent } from '@shared/events';
 import type { DeepPartial, RoleInput } from '@shared/ipc';
@@ -762,15 +762,22 @@ export class ToolHandlers {
         return {
           effortLevels: EFFORT_LEVELS,
           effortTierMapping: s.team.effortMapping,
-          models: s.team.modelCatalog ?? { claude: [], codex: [] },
+          models: s.team.modelCatalog ?? { claude: [], codex: [], antigravity: [] },
           // 채용할 때 보는 안내 — 노력치가 무엇이고 왜 중요한지, 고르는 차례. 모델마다의 장점은 models의 note에 있다 (aiGuide.ts, 대표 지시 2026-11-18)
           guide: { effort: EFFORT_GUIDE, hiring: HIRING_GUIDE },
           // 모델을 정하지 않았을 때(model null) 실제로 쓰는 모델 (windows:F1, 19.1)
-          defaultModels: { claude: core.team.defaultModel('claude'), codex: core.team.defaultModel('codex') },
+          defaultModels: Object.fromEntries(AI_KINDS.map((k) => [k, core.team.defaultModel(k)])),
+          // 서버 PC에서 그 AI를 쓸 수 있는지 — 설치·로그인이 안 된 AI 종류의 직원은 턴을 시작하지 못한다 (셋째 종류 Antigravity CLI는 없을 수 있다, S10-39)
+          ai: Object.fromEntries(
+            AI_KINDS.map((k) => {
+              const st = ctx.ai(k);
+              return [k, { installed: st.cliInstalled, version: st.cliVersion, loginRequired: st.authRequired, problem: st.cliProblem, mainSeat: (MAIN_AI_KINDS as readonly string[]).includes(k) }];
+            }),
+          ),
           // 걸려 있는 사용량 한도: until은 그 AI 종류 전체, models는 모델별 주간 한도(계열 → 기한). 모델별 한도는 그 계열 모델(정하지 않은 모델 포함)의
           // 턴만 막는다 — 팀원에게 다른 계열 모델을 정하면 새 세션부터 돈다 (리드 결정 22)
           usageLimits: Object.fromEntries(
-            (['claude', 'codex'] as const).map((k) => {
+            AI_KINDS.map((k) => {
               const st = ctx.ai(k);
               const now = ctx.clock.ms();
               const until = st.usageLimitedUntil && Date.parse(st.usageLimitedUntil) > now ? st.usageLimitedUntil : null;
@@ -1198,7 +1205,8 @@ export class ToolHandlers {
         return { deleted: r.id };
       }
       case 'recheck_ai': {
-        const kind = str(a, 'kind') === 'codex' ? 'codex' : 'claude';
+        const raw = str(a, 'kind');
+        const kind: AiKind = (AI_KINDS as readonly string[]).includes(raw) ? (raw as AiKind) : 'claude';
         await this.mainOp(identity, member, tool, a, requestId, () => ({ kind: 'auth', label: `${kind} CLI 다시 확인` }), () => this.callerApi(identity, tool)['system.recheckAi'](kind));
         const st = ctx.ai(kind);
         return { kind, installed: st.cliInstalled, version: st.cliVersion, problem: st.cliProblem, authRequired: st.authRequired };
@@ -1563,7 +1571,7 @@ export class ToolHandlers {
     const d = isRecord(a.default_ai) ? a.default_ai : null;
     let defaultAi = cur;
     if (d) {
-      const kind: AiKind = d.kind === 'claude' || d.kind === 'codex' ? d.kind : cur.kind;
+      const kind: AiKind = (AI_KINDS as readonly unknown[]).includes(d.kind) ? (d.kind as AiKind) : cur.kind;
       const same = kind === cur.kind;
       const tier = d.effort_tier === 'high' || d.effort_tier === 'normal' || d.effort_tier === 'low' ? d.effort_tier : cur.effortTier;
       defaultAi = {

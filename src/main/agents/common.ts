@@ -133,6 +133,7 @@ export function buildHostExecEnv(base: NodeJS.ProcessEnv | Record<string, string
 /** 실행 전 검사에 쓰는 노력치 목록 — 앱 전체가 같은 목록(EFFORT_LEVELS)을 쓴다 (windows:F7) */
 export const CLAUDE_EFFORTS: readonly string[] = EFFORT_LEVELS.claude;
 export const CODEX_EFFORTS: readonly string[] = EFFORT_LEVELS.codex;
+export const ANTIGRAVITY_EFFORTS: readonly string[] = EFFORT_LEVELS.antigravity;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** 앱 도구 서버 이름: codex -c 키 경로와 Claude 도구 이름(mcp__<이름>__<도구>)에 그대로 들어간다 */
@@ -164,7 +165,7 @@ export interface ValidatedLaunch {
 
 /** 실행 전에 잘못된 값을 한국어 오류로 막는다 (CLI가 애매한 오류를 내기 전에) */
 export async function validateLaunch(
-  label: 'Claude Code' | 'Codex',
+  label: 'Claude Code' | 'Codex' | 'Antigravity CLI',
   launch: TurnLaunch,
   allowedEfforts: readonly string[],
 ): Promise<ValidatedLaunch> {

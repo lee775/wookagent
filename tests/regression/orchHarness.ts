@@ -268,7 +268,7 @@ export async function bootOrch(o: OrchOptions = {}): Promise<OrchEnv> {
     ...(o.runnerPatch ?? {}),
   };
 
-  const adapter = (kind: 'claude' | 'codex' | 'mock'): AgentAdapter => ({
+  const adapter = (kind: AgentAdapter['kind']): AgentAdapter => ({
     kind,
     detect: async () => ({ installed: true, path: 'fake', version: '9.9.9', loggedIn: true, problem: null, detail: '가짜' }),
     async prepare(launch: TurnLaunch): Promise<PreparedRun> {
@@ -323,7 +323,7 @@ export async function bootOrch(o: OrchOptions = {}): Promise<OrchEnv> {
     clock: o.clock ?? harnessClock,
     git: createGitService(),
     runner,
-    adapters: { claude: adapter('claude'), codex: adapter('codex'), mock: adapter('mock') },
+    adapters: { claude: adapter('claude'), codex: adapter('codex'), antigravity: adapter('antigravity'), mock: adapter('mock') },
     createToolServer: () => toolServer,
     secrets: { get: async () => null, set: async () => undefined, delete: async () => undefined },
     redactor: createRedactor(),

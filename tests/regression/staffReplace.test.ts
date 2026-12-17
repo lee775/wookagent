@@ -75,7 +75,7 @@ describe('채용 안내 — 모델마다의 장점과 노력치', () => {
     const old = (id: string) => ({ id, ...OLD_DEFAULT_MODEL_NOTES[id]! });
     // 앞 판의 데이터: fable은 지웠고, sonnet의 설명은 고쳤고, 직접 더한 모델이 하나 있다
     await e.internal('settings.update', {
-      team: { modelCatalog: { claude: [old('opus'), { id: 'sonnet', label: 'Sonnet', note: '우리 팀 기본' }, old('haiku'), { id: 'claude-custom', label: '직접 더한 모델', note: '' }], codex: [old('gpt-6-sol')] } },
+      team: { modelCatalog: { claude: [old('opus'), { id: 'sonnet', label: 'Sonnet', note: '우리 팀 기본' }, old('haiku'), { id: 'claude-custom', label: '직접 더한 모델', note: '' }], codex: [old('gpt-6-sol')], antigravity: DEFAULT_MODEL_CATALOG.antigravity } },
     });
     e.ctx.store.kv.set(MODEL_CATALOG_KEY, null);
 

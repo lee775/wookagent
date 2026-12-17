@@ -8,7 +8,7 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { Actor, AiConfig, AiKind, Role, Settings, SkillEntry } from '@shared/domain';
+import type { Actor, AiConfig, AiKind, ApiKeyAiKind, Role, Settings, SkillEntry } from '@shared/domain';
 import { AI_KINDS, EFFORT_LEVELS, MAIN_AGENT_ID, OPERATOR, OWNER } from '@shared/domain';
 import type { DeepPartial, WookApiMethods, WookMethod, WookParams, WookResult } from '@shared/ipc';
 import type { ConversationView, PrereqStatus, SkillView } from '@shared/views';
@@ -141,8 +141,13 @@ export function createApi(core: Core, actor: Actor = OWNER, o: { recheck?: () =>
   const who = memberName(ctx, actor);
 
   const prereqs = async (): Promise<PrereqStatus> => {
-    const [gitV, claude, codex] = await Promise.all([ctx.deps.git.version().catch(() => null), ctx.deps.adapters.claude.detect(), ctx.deps.adapters.codex.detect()]);
-    for (const [k, st] of [['claude', claude], ['codex', codex]] as const) {
+    const [gitV, claude, codex, antigravity] = await Promise.all([
+      ctx.deps.git.version().catch(() => null),
+      ctx.deps.adapters.claude.detect(),
+      ctx.deps.adapters.codex.detect(),
+      ctx.deps.adapters.antigravity.detect(),
+    ]);
+    for (const [k, st] of [['claude', claude], ['codex', codex], ['antigravity', antigravity]] as const) {
       const a = ctx.ai(k);
       ctx.saveAi({ ...a, cliInstalled: st.installed, cliVersion: st.version, checkedAt: ctx.now(), cliProblem: st.installed ? (st.problem ?? a.cliProblem) : '설치되지 않음' });
     }
@@ -150,6 +155,7 @@ export function createApi(core: Core, actor: Actor = OWNER, o: { recheck?: () =>
       git: { ok: !!gitV, version: gitV },
       claude: { ok: claude.installed && !claude.problem, version: claude.version, loggedIn: claude.loggedIn, detail: claude.detail },
       codex: { ok: codex.installed && !codex.problem, version: codex.version, loggedIn: codex.loggedIn, detail: codex.detail },
+      antigravity: { ok: antigravity.installed && !antigravity.problem, version: antigravity.version, loggedIn: antigravity.loggedIn, detail: antigravity.detail },
       // 서버의 구글 로그인은 서버의 기기 코드 로그인 클라이언트다 (S3-8, serverLogin.ts) — 데스크톱은 예전 그대로
       google: { configured: ctx.deps.mode === 'server' ? core.serverLogin.googleConfigured() : !!ctx.settings().account.googleClientId.trim() },
       // taskkill 대체 방식이거나 러너 파일이 준비할 때와 달라졌으면(binary_changed — 띄우지 않는다, 리드 결정 S6-5) 쓸 수 없는 것으로 보인다
@@ -413,7 +419,9 @@ export function createApi(core: Core, actor: Actor = OWNER, o: { recheck?: () =>
       ctx.activity({ kind: 'settings', actor, text: `구글 로그인 보안 비밀 ${value ? '등록' : '삭제'}${how}` });
     },
     'settings.setApiKey': async (kind: AiKind, key) => {
-      const ai: AiKind = kind === 'claude' ? 'claude' : 'codex';
+      // agy는 구독(구글 로그인)으로만 쓴다 — 다른 AI의 키 자리에 잘못 넣지 않게 먼저 막는다 (S10-39)
+      if (kind === 'antigravity') throw new BackendError('invalid', 'Antigravity CLI는 API 키 방식을 쓰지 않습니다 — 서버 PC에서 agy에 구글 계정으로 로그인해 쓰세요');
+      const ai: ApiKeyAiKind = kind === 'claude' ? 'claude' : 'codex';
       const k = API_KEY_SECRET[ai];
       const value = typeof key === 'string' ? key.trim() : '';
       if (value) {
@@ -641,6 +649,7 @@ export function minimalPrereqs(p: PrereqStatus): PrereqStatus {
     git: { ok: p.git.ok, version: null },
     claude: { ok: p.claude.ok, version: null, loggedIn: null, detail: '' },
     codex: { ok: p.codex.ok, version: null, loggedIn: null, detail: '' },
+    ...(p.antigravity ? { antigravity: { ok: p.antigravity.ok, version: null, loggedIn: null, detail: '' } } : {}),
     google: { configured: p.google.configured },
     jobRunner: { ok: p.jobRunner.ok, detail: '' },
     // 로그인 전에는 되는지 여부만 — 잠김·연결 끊김 같은 서버 PC의 상태도 보이지 않는다

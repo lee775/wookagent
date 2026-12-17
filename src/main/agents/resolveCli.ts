@@ -53,20 +53,25 @@ export const VERIFIED_VERSIONS: Record<AiKind, VerifiedRange> = {
   claude: verifiedRange('Claude Code 2.1.x', [2, 1, 0], [2, 2, 0]),
   // 0.170.0은 끝까지 확인하지 못했다 — 2026-11-24 실제 팀 시험(tests/real/realTeam.test.ts)에서 Codex 계정이 사용량 한도라 첫 턴의 시작과 한도 오류를 읽는 것까지만 봤다
   codex: verifiedRange('codex-cli 0.160–0.169', [0, 160, 0], [0, 170, 0]),
+  // agy 1.5.23에서 ACP 첫 턴·이어하기·바이패스·앱 도구(MCP)·지침 덧붙임을 확인했다 (리드 결정 S10-39)
+  antigravity: verifiedRange('agy 1.5.23', [1, 5, 23], [1, 5, 24]),
 };
 
-const CLI_LABEL: Record<AiKind, string> = { claude: 'Claude Code', codex: 'Codex' };
+const CLI_LABEL: Record<AiKind, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity CLI' };
+/** 실행 파일 이름 (Windows는 .exe를 붙인다) — Antigravity CLI는 agy */
+const CLI_COMMAND: Record<AiKind, string> = { claude: 'claude', codex: 'codex', antigravity: 'agy' };
 
 const SEMVER = String.raw`\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?`;
 /** 그 CLI가 지금 내는 꼴 */
 const VERSION_RE: Record<AiKind, RegExp> = {
   claude: new RegExp(String.raw`(?:^|\s)(${SEMVER})(?:\s*\(Claude Code\))?`),
   codex: new RegExp(String.raw`codex(?:-cli)?\s+(${SEMVER})`, 'i'),
+  antigravity: new RegExp(String.raw`(?:^|\s)(${SEMVER})`),
 };
 /** 새 판이 글의 꼴을 바꿔도 읽는다 — 앞에 v가 붙었거나 이름이 달라진 x.y.z. 더 긴 점 숫자(127.0.0.1 같은 주소)의 앞부분은 버전으로 보지 않는다 */
 const VERSION_FALLBACK_RE = new RegExp(String.raw`(?:^|\s)v?(${SEMVER})(?!\.?\d)`);
 
-/** `claude --version` → "2.1.311 (Claude Code)", `codex --version` → "codex-cli 0.163.0" */
+/** `claude --version` → "2.1.311 (Claude Code)", `codex --version` → "codex-cli 0.163.0", `agy --version` → "1.5.23" */
 export function parseCliVersion(kind: AiKind, output: string): string | null {
   const text = output.trim();
   const m = VERSION_RE[kind].exec(text) ?? VERSION_FALLBACK_RE.exec(text);
@@ -157,13 +162,15 @@ interface Ctx {
 type Interpreted = { kind: 'exe'; path: string; npmRoot: string | null; note: string } | { kind: 'problem'; reason: string };
 
 function exeName(kind: AiKind, platform: NodeJS.Platform): string {
-  return platform === 'win32' ? `${kind}.exe` : kind;
+  const cmd = CLI_COMMAND[kind];
+  return platform === 'win32' ? `${cmd}.exe` : cmd;
 }
 
 function candidateNames(kind: AiKind, platform: NodeJS.Platform): string[] {
-  if (platform !== 'win32') return [kind];
+  const cmd = CLI_COMMAND[kind];
+  if (platform !== 'win32') return [cmd];
   // .exe를 먼저 본다. 같은 폴더에 shim만 있으면 그 다음
-  return [`${kind}.exe`, ...SHIM_EXTS.map((e) => `${kind}${e}`)];
+  return [`${cmd}.exe`, ...SHIM_EXTS.map((e) => `${cmd}${e}`)];
 }
 
 async function interpretCandidate(ctx: Ctx, file: string): Promise<Interpreted> {
@@ -189,6 +196,10 @@ async function interpretCandidate(ctx: Ctx, file: string): Promise<Interpreted> 
 /** npm·pnpm shim(.cmd/.ps1/sh) 또는 bin/*.js 에서 실제 네이티브 실행 파일을 찾는다 */
 async function fromShimOrScript(ctx: Ctx, file: string): Promise<Interpreted> {
   const { kind, platform, p } = ctx;
+  if (kind === 'antigravity') {
+    // agy는 단일 실행 파일로 깔린다 (Windows: %LOCALAPPDATA%\agy\bin\agy.exe). 스크립트·shim을 거쳐 띄우지 않는다
+    return { kind: 'problem', reason: `${p.basename(file)}는 agy 실행 파일이 아닙니다. agy${platform === 'win32' ? '.exe' : ''}가 있는 경로를 운영 설정에 지정하세요` };
+  }
   if (kind === 'codex') {
     const root = await codexPackageRootFrom(ctx, file);
     if (!root) return { kind: 'problem', reason: `${file}에서 @openai/codex 패키지를 찾지 못했습니다` };
@@ -302,10 +313,15 @@ function knownLocations(kind: AiKind, platform: NodeJS.Platform, env: NodeJS.Pro
     const profile = get('USERPROFILE') || home;
     const appData = get('APPDATA') || p.join(profile, 'AppData', 'Roaming');
     if (kind === 'claude') return [p.join(profile, '.local', 'bin', 'claude.exe'), p.join(appData, 'npm', 'claude.cmd')];
+    if (kind === 'antigravity') {
+      const localAppData = get('LOCALAPPDATA') || p.join(profile, 'AppData', 'Local');
+      return [p.join(localAppData, 'agy', 'bin', 'agy.exe')];
+    }
     return [p.join(appData, 'npm', 'codex.cmd'), p.join(profile, '.local', 'bin', 'codex.exe')];
   }
   const p = path.posix;
   if (kind === 'claude') return [p.join(home, '.local', 'bin', 'claude'), p.join(home, '.claude', 'local', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude'];
+  if (kind === 'antigravity') return [p.join(home, '.local', 'bin', 'agy'), '/usr/local/bin/agy', '/opt/homebrew/bin/agy'];
   return ['/opt/homebrew/bin/codex', '/usr/local/bin/codex', p.join(home, '.local', 'bin', 'codex'), p.join(home, '.npm-global', 'bin', 'codex')];
 }
 
@@ -433,13 +449,15 @@ export async function detectCli(kind: AiKind, opts: DetectOptions = {}): Promise
 
   let loggedIn: boolean | null = null;
   let authDetail = '';
-  const statusP = ver.error ? null : run(exe, kind === 'claude' ? ['auth', 'status', '--json'] : ['login', 'status'], { env, timeoutMs });
+  // 로그인 확인: claude auth status --json · codex login status · agy usage(로그인돼 있으면 남은 한도 줄을 낸다 — 사용량은 쓰지 않는다)
+  const statusArgs = kind === 'claude' ? ['auth', 'status', '--json'] : kind === 'codex' ? ['login', 'status'] : ['usage'];
+  const statusP = ver.error ? null : run(exe, statusArgs, { env, timeoutMs });
   // Codex: 이 실행 파일이 내놓는 기능 목록을 한 번 읽어 둔다 — 턴을 띄울 때 내장 화면·브라우저 조작을 그 이름들로 끈다 (리드 결정 S6-21 E4). 읽기만 하는 명령,
   // 실행 파일마다 한 번. 로그인 확인과 함께 돌려 확인을 늦추지 않고, 읽지 못해도 확인 결과(problem)는 바꾸지 않는다 (상세 글에 한 줄)
   const featsP = kind === 'codex' && !ver.error && !ver.timedOut ? readCodexScreenFeatures(exe, { env, run, timeoutMs }) : null;
   if (statusP) {
     const st = await statusP;
-    const parsed = kind === 'claude' ? parseClaudeAuthStatus(st) : parseCodexLoginStatus(st);
+    const parsed = kind === 'claude' ? parseClaudeAuthStatus(st) : kind === 'codex' ? parseCodexLoginStatus(st) : parseAgyUsage(st);
     loggedIn = parsed.loggedIn;
     authDetail = parsed.detail;
   }
@@ -564,6 +582,19 @@ export function parseCodexLoginStatus(r: CommandResult): { loggedIn: boolean | n
   if (/not logged in/i.test(all)) return { loggedIn: false, detail: '' };
   const m = /logged in using (an api key|chatgpt|[^\n\r-]+)/i.exec(all);
   if (m) return { loggedIn: true, detail: /api key/i.test(m[1]!) ? 'API 키' : m[1]!.trim() };
+  return { loggedIn: null, detail: firstLine(all) };
+}
+
+/**
+ * `agy usage` → 로그인돼 있으면 한도 줄 "Gemini Models\tWeekly Limit Remaining\t65%\t<해제 시각>" (종료 코드 0). 로그인 안 된 경우의 문구는 실제로 보지 못했다 —
+ * 로그인·인증을 묻는 글이면 false, 한도 줄이 있으면 true, 그 밖은 알 수 없음
+ */
+export function parseAgyUsage(r: CommandResult): { loggedIn: boolean | null; detail: string } {
+  if (r.error) return { loggedIn: null, detail: r.error };
+  if (r.timedOut) return { loggedIn: null, detail: '상태 확인 시간 초과' };
+  const all = `${r.stdout}\n${r.stderr}`;
+  if (/not (?:logged|signed) in|please (?:log|sign) ?in|login required|unauthenticated|\bagy (?:auth )?login\b/i.test(all)) return { loggedIn: false, detail: '' };
+  if (r.code === 0 && /limit remaining/i.test(all)) return { loggedIn: true, detail: '구글 계정' };
   return { loggedIn: null, detail: firstLine(all) };
 }
 

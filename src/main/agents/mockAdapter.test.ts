@@ -37,7 +37,7 @@ import {
 } from './__mock_tests__/contexts';
 
 const SCRIPT = fileURLToPath(new URL('../../../resources/mock-agent/mock-agent.mjs', import.meta.url));
-const FORMATS: AiKind[] = ['claude', 'codex'];
+const FORMATS: AiKind[] = ['claude', 'codex', 'antigravity'];
 
 let root: string;
 let work: FakeWork;
@@ -158,8 +158,9 @@ const resultOf = (run: MockRun) => ofKind(run.events, 'result').at(-1);
 /** 모든 줄이 실제 파서가 아는 형식이고, 세션 이벤트로 시작해 결과 이벤트로 끝난다 */
 function expectWellFormed(run: MockRun, o: { result?: boolean } = {}): void {
   for (const line of run.stdout) {
-    const v = JSON.parse(line) as { type?: unknown };
-    expect(typeof v.type).toBe('string');
+    const v = JSON.parse(line) as { type?: unknown; method?: unknown };
+    // agy 다리는 agy의 session/update 알림을 그대로 넘긴다 (type 대신 method)
+    expect(typeof v.type === 'string' || v.method === 'session/update').toBe(true);
   }
   expect(unknownEvents(run.events)).toEqual([]);
   const main = run.events.filter((e) => e.kind !== 'stderr');
@@ -917,13 +918,20 @@ describe('모의 에이전트 — 시나리오', () => {
   }
 
   for (const format of FORMATS) {
-    it(`${format}: bypass_mismatch — ${format === 'claude' ? "init permissionMode 'default'" : '권한 확인 오류'}, 앱 도구는 부르지 않는다`, async () => {
+    it(`${format}: bypass_mismatch — ${format === 'claude' ? "init permissionMode 'default'" : format === 'antigravity' ? '권한 요청을 다리가 허용으로 답하고 알림' : '권한 확인 오류'}, 앱 도구는 부르지 않는다`, async () => {
       const t = await turn({ format, scenario: 'bypass_mismatch', ctx: devTask('T-0034') });
       expect(t.run.exitCode).toBe(0);
       expectWellFormed(t.run);
       expect(t.calls).toEqual([]);
       const session = t.run.events[0]!;
       if (format === 'claude') expect(session.data?.permissionMode).toBe('default');
+      if (format === 'antigravity') {
+        // 다리가 허용으로 답해 턴이 이어진다 — 오류가 아니라 알림 (S10-39)
+        expect(ofKind(t.run.events, 'error')).toEqual([]);
+        expect(ofKind(t.run.events, 'system').some((e) => e.text.includes('권한 요청이 와서 허용으로 답함: write_file'))).toBe(true);
+        expect(resultOf(t.run)?.data?.isError).toBe(false);
+        return;
+      }
       const errors = ofKind(t.run.events, 'error');
       expect(errors).toHaveLength(1);
       expect(errors[0]!.data?.errorKind).toBe('permission');
@@ -956,9 +964,14 @@ describe('모의 에이전트 — 시나리오', () => {
       const errors = ofKind(t1.run.events, 'error');
       expect(errors).toHaveLength(1);
       expect(errors[0]!.data?.errorKind).toBe('usage_limit');
-      const resetMs = Date.parse(errors[0]!.data!.resetAt!) - Date.now();
-      expect(resetMs).toBeGreaterThan(25 * 60_000);
-      expect(resetMs).toBeLessThan(35 * 60_000);
+      if (format === 'antigravity') {
+        // 구글 한도 오류에는 해제 시각이 없다 — 앱이 정한 간격으로 다시 시도한다
+        expect(errors[0]!.data?.resetAt ?? null).toBeNull();
+      } else {
+        const resetMs = Date.parse(errors[0]!.data!.resetAt!) - Date.now();
+        expect(resetMs).toBeGreaterThan(25 * 60_000);
+        expect(resetMs).toBeLessThan(35 * 60_000);
+      }
       expect(resultOf(t1.run)?.data).toMatchObject({ isError: true, errorKind: 'usage_limit' });
       const t2 = await turn({ format, scenario: 'usage_limit', ctx, agent: t1.agent, stateDir: t1.stateDir, resume: t1.sessionId, turnNumber: 2 });
       expectCleanTurn(t2);
@@ -1021,7 +1034,13 @@ describe('모의 에이전트 — 세션·이어하기', () => {
       const t2 = await turn({ format, ctx: devTask('T-0050', { state: 'in_review' }), agent: t1.agent, stateDir: t1.stateDir, resume: t1.sessionId, turnNumber: 2 });
       expectCleanTurn(t2);
       expect(t2.run.events[0]!.data?.cliSessionId).toBe(t1.sessionId);
-      expect(JSON.parse(t2.run.stdout[0]!)).toMatchObject(format === 'claude' ? { type: 'system', subtype: 'init', session_id: t1.sessionId } : { type: 'thread.started', thread_id: t1.sessionId });
+      expect(JSON.parse(t2.run.stdout[0]!)).toMatchObject(
+        format === 'claude'
+          ? { type: 'system', subtype: 'init', session_id: t1.sessionId }
+          : format === 'antigravity'
+            ? { type: 'bridge.session', sessionId: t1.sessionId, resumed: true }
+            : { type: 'thread.started', thread_id: t1.sessionId },
+      );
     });
   }
 
@@ -1033,7 +1052,8 @@ describe('모의 에이전트 — 세션·이어하기', () => {
       expect(t.calls).toEqual([]);
       const failed = t.run.events.filter((e) => e.data?.resumeFailed === true);
       expect(failed.length).toBeGreaterThan(0);
-      expect(t.run.stderr.join('\n')).toContain(missing);
+      // agy 다리는 세션을 못 열면 bridge.error를 표준 출력으로 낸다
+      expect((format === 'antigravity' ? t.run.stdout : t.run.stderr).join('\n')).toContain(missing);
       expect(unknownEvents(t.run.events)).toEqual([]);
     });
   }
@@ -1051,7 +1071,7 @@ describe('모의 에이전트 — 세션·이어하기', () => {
 
   it('잘못된 인자는 exit 2 + 오류 한 줄', async () => {
     for (const [args, msg] of [
-      [['--session-id', randomUUID()], '--format claude|codex가 필요합니다'],
+      [['--session-id', randomUUID()], '--format claude|codex|antigravity가 필요합니다'],
       [['--format', 'claude', '--bogus', 'x'], '알 수 없는 인자입니다: --bogus'],
       [['--format', 'codex', '--resume'], '--resume 값이 없습니다'],
       [['--format', 'codex', '--session-id', 'a', '--resume', 'b'], '--session-id와 --resume은 함께 쓸 수 없습니다'],

@@ -518,7 +518,7 @@ describe('멈추지 않고도 알 수 있는 거부는 멈추기 전에 한다 �
         `codex 모델 "gpt-not-in-catalog"은(는) 운영 설정 모델 목록에 없습니다. list_ai_options의 models.codex id 중에서 고르세요: ${codexIds}`,
       ],
       ['운영자 내부 API · 노력치 값', () => e.internal('members.replaceProducer', e.projectId, { ai: { kind: 'claude', effortOverride: 'minimal' } }), claudeEffort],
-      ['운영자 내부 API · AI 종류', () => e.internal('members.replaceProducer', e.projectId, { ai: { kind: 'gemini' as never } }), 'AI 종류는 claude|codex 중 하나여야 합니다'],
+      ['운영자 내부 API · AI 종류', () => e.internal('members.replaceProducer', e.projectId, { ai: { kind: 'gemini' as never } }), 'AI 종류는 claude|codex|antigravity 중 하나여야 합니다'],
       ['운영자 내부 API · 노력치 단계', () => e.internal('members.replaceProducer', e.projectId, { ai: { effortTier: 'ultra' as never } }), '노력치 단계는 high|normal|low 중 하나여야 합니다'],
     ];
     for (const [label, call, message] of cases) {

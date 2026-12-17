@@ -55,7 +55,7 @@ const memberNameArg = z.string().max(40).optional().describe(`${MEMBER_NAME_RULE
 const stopModeArg = z.enum(['graceful', 'immediate']).describe('graceful=지금 단계를 마치고 정지, immediate=바로 정지');
 const interruptThen = z.enum(['hold', 'cancel']).describe('hold=보류(재개는 resume_task), cancel=작업 취소');
 const roleAiArg = z.object({
-  kind: z.enum(['claude', 'codex']),
+  kind: z.enum(['claude', 'codex', 'antigravity']),
   model: z.string().max(80).nullable().optional().describe('null이면 CLI 기본 모델'),
   effort_tier: effortTier,
   effort: z.string().max(20).nullable().optional().describe(`CLI 실제 노력치 값 (${effortValues})`),
@@ -109,7 +109,7 @@ export const TOOL_SPECS = [
       project_id: z.string(),
       role_id: z.string(),
       name: memberNameArg,
-      ai_kind: z.enum(['claude', 'codex']).optional(),
+      ai_kind: z.enum(['claude', 'codex', 'antigravity']).optional(),
       model: z.string().max(80).optional().describe('list_ai_options의 models[ai_kind]에 있는 id (표시 이름 아님). 생략하면 역할 기본값'),
       effort_tier: effortTier.optional(),
       effort: z.string().max(20).optional().describe(`CLI 실제 노력치 값 (${effortValues}). effort_tier보다 우선`),
@@ -133,7 +133,7 @@ export const TOOL_SPECS = [
     roles: ['main'],
     input: {
       member_id: z.string(),
-      ai_kind: z.enum(['claude', 'codex']).optional(),
+      ai_kind: z.enum(['claude', 'codex', 'antigravity']).optional(),
       model: z
         .string()
         .max(80)
@@ -167,7 +167,7 @@ export const TOOL_SPECS = [
       member_id: z.string(),
       role_id: z.string().optional().describe('새 직원의 역할 (list_roles). 생략하면 퇴직하는 직원의 역할'),
       name: memberNameArg,
-      ai_kind: z.enum(['claude', 'codex']).optional().describe('생략하면 역할의 기본 AI 종류'),
+      ai_kind: z.enum(['claude', 'codex', 'antigravity']).optional().describe('생략하면 역할의 기본 AI 종류'),
       model: z.string().max(80).describe('list_ai_options의 models[ai_kind]에 있는 id (표시 이름 아님)'),
       effort_tier: effortTier.optional(),
       effort: z.string().max(20).optional().describe(`CLI 실제 노력치 값 (${effortValues}). effort_tier보다 우선 — 둘 가운데 하나는 꼭 줍니다`),
@@ -336,7 +336,7 @@ export const TOOL_SPECS = [
     input: {
       project_id: z.string(),
       name: memberNameArg,
-      ai_kind: z.enum(['claude', 'codex']).optional(),
+      ai_kind: z.enum(['claude', 'codex', 'antigravity']).optional(),
       model: z.string().max(80).optional().describe('list_ai_options의 models[ai_kind]에 있는 id'),
       effort_tier: effortTier.optional(),
       effort: z.string().max(20).optional().describe(`CLI 실제 노력치 값 (${effortValues})`),
@@ -414,7 +414,7 @@ export const TOOL_SPECS = [
     name: 'update_settings',
     description:
       '운영 설정을 바꿉니다. patch는 바꿀 항목만 담은 부분 설정입니다. 바꿀 수 있는 것: execution(실행 상한 maxConcurrent·턴 상한·오류 기준·preventSleep 절전 방지), team.effortMapping(노력치 연결), team.modelCatalog(모델 목록), account.authMode(AI 종류별 "subscription"(구독)·"api_key"(API 키 방식) — 키 값은 운영자가 등록), general.backup.keep(백업 보관 수). 그 밖의 항목은 운영자 몫이라 거부됩니다(바꾼 것 없이 거부·기록): 계정·구글·API 키 값·CLI 실행 파일 위치·메인 AI·개발자 옵션, 보안 정책 policy(민감 영역·긴급 정지 단축키), 기록 보관 기간 logs.retentionDays, 자동 백업 켜기 general.backup.enabled, 로그인 때 실행 general.launchAtLogin. ' +
-      `execution 값의 단위와 범위: ${executionRangesText()}. general.backup.keep은 ${BACKUP_KEEP_LIMIT.min}~${BACKUP_KEEP_LIMIT.max} 정수, team.modelCatalog는 claude·codex별 배열이고 항목은 {id: 문자열, label: 문자열, note: 문자열(생략 가능)}입니다. 범위 밖이거나 형식이 다른 값(문자열 "0", 객체 등)은 invalid로 거부되고 아무것도 저장되지 않습니다. ${EXECUTION_NO_LIMIT_NOTE}.`,
+      `execution 값의 단위와 범위: ${executionRangesText()}. general.backup.keep은 ${BACKUP_KEEP_LIMIT.min}~${BACKUP_KEEP_LIMIT.max} 정수, team.modelCatalog는 claude·codex·antigravity별 배열이고 항목은 {id: 문자열, label: 문자열, note: 문자열(생략 가능)}입니다. 범위 밖이거나 형식이 다른 값(문자열 "0", 객체 등)은 invalid로 거부되고 아무것도 저장되지 않습니다. ${EXECUTION_NO_LIMIT_NOTE}.`,
     roles: ['main'],
     input: { patch: z.record(z.string(), z.unknown()), reason: mainReason, request_id: requestId },
     mutating: true,
@@ -478,9 +478,9 @@ export const TOOL_SPECS = [
   },
   {
     name: 'recheck_ai',
-    description: 'Claude·Codex CLI의 설치·버전·로그인 상태를 다시 확인합니다.',
+    description: 'Claude·Codex·Antigravity CLI의 설치·버전·로그인 상태를 다시 확인합니다.',
     roles: ['main'],
-    input: { kind: z.enum(['claude', 'codex']), reason: mainReason, request_id: requestId },
+    input: { kind: z.enum(['claude', 'codex', 'antigravity']), reason: mainReason, request_id: requestId },
     mutating: true,
   },
   {
